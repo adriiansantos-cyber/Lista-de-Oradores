@@ -1,4 +1,6 @@
 :root{--p:#1B5E7B;--pd:#123A4D;--pl:#E3F1F7;--txt:#1F2933;--mut:#5B6B76;--line:#DDE5EA;--bg:#F3F6F8;--card:#fff;--warn:#7A5200;--warnbg:#FFF4D6;--ok:#17653A;--okbg:#E3F4E8;--bad:#9B1C1C;--badbg:#FDE8E8;--acc:#2A7F9E}
+/* O app controla as cores; impede o escurecimento automático no tema claro. */
+:root{color-scheme:only light}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 #app{display:flex;flex-direction:column;height:100%;max-width:640px;margin:0 auto;background:var(--bg)}

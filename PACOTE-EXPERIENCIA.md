@@ -27,6 +27,8 @@ Implementações locais das nove prioridades aprovadas, com o calendário opcion
 
 ## Dados e limites
 
+O tema claro declara `color-scheme: only light` para impedir o escurecimento automático de navegadores compatíveis. O documento declara suporte aos temas claro e escuro; o modo noturno mantém seu esquema escuro, e Acompanhar o aparelho continua seguindo a preferência do sistema. O teste no Chrome compara a cor renderizada do fundo com e sem escurecimento automático e verifica a alternância entre Claro, Modo noturno e Acompanhar o aparelho. A confirmação no aparelho que apresentou o problema continua necessária.
+
 As preferências, o histórico de mensagens e as exclusões recentes são salvos no aparelho e preservados no backup JSON. Backups antigos recebem valores padrão; os registros existentes não são convertidos nem apagados. O Excel continua sendo intercâmbio de cadastros e programação, sem incluir os novos arquivos de histórico de mensagens ou exclusões.
 
 Abrir o WhatsApp não comprova que a mensagem foi enviada, entregue ou lida. O histórico registra a ação que o app consegue observar. Copiar um pedido local mantém o acompanhamento de pedido realizado; não marca o discurso como confirmado. Para envios, continua sendo gerado apenas o informe.
