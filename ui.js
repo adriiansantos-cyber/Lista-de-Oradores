@@ -16,6 +16,18 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const I = { home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.2.6 3.5 2.6 3.5 5"/>', alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>', grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>' };
 I.message = '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/>';
 I.check = '<path d="M20 6L9 17l-5-5"/>';
+Object.assign(I, {
+  exchange: '<path d="M4 7h16l-4-4M20 17H4l4 4M20 7l-4 4M4 17l4-4"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
+  history: '<path d="M3 11a9 9 0 1 1 2.6 7.4M3 4v7h7M12 7v5l3 2"/>',
+  trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>',
+  share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/>',
+  rotation: '<path d="M20 7a9 9 0 0 0-15-2L3 8m0-5v5h5M4 17a9 9 0 0 0 15 2l2-3m0 5v-5h-5"/>',
+  chart: '<path d="M4 3v17h17M9 16v-5M14 16V7M19 16V4"/>',
+  database: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
+  settings: '<path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM10 3h4l.7 2.5 2 .9L19 5l2 3.5-1.8 1.8v2.4L21 14.5 19 18l-2.3-1.4-2 .9L14 20h-4l-.7-2.5-2-.9L5 18l-2-3.5 1.8-1.8v-2.4L3 8.5 5 5l2.3 1.4 2-.9z"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4M12 17h.01"/>'
+});
 const svg = n => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + I[n] + '</svg>';
 let tt; function toast(m, undoId) { const t = $('#toast'); if (undoId) t.innerHTML = esc(m) + ' <button class="btn sm" data-act="undoDelete" data-id="' + esc(undoId) + '">Desfazer</button>'; else t.textContent = m; t.style.display = 'block'; clearTimeout(tt); tt = setTimeout(() => t.style.display = 'none', undoId ? 10000 : 2600); }
 let modalReturn = null, labelCounter = 0;
@@ -237,7 +249,8 @@ V.cadastros = () => {
   return h;
 };
 V.mais = () => {
-  const it = (r, t, d) => '<div class="item" data-go="' + r + '"><div class="m"><b>' + t + '</b><div>' + d + '</div></div></div>';
+  const icons = {arranjos:'exchange',busca:'search',informes:'history',lixeira:'trash',livres:'cal',compartilhar:'share',rodizio:'rotation',relatorios:'chart',cadastros:'users',dados:'database',config:'settings',ajuda:'help'};
+  const it = (r, t, d) => '<div class="item menu-item" data-go="' + r + '"><div class="m"><b class="menu-title">' + svg(icons[r]) + '<span>' + t + '</span></b><div class="menu-description">' + d + '</div></div></div>';
   return it('arranjos', 'Arranjos', 'Oradores locais, envios e recebimentos') + it('busca','Busca geral','Oradores, congregações, esboços e datas') + it('informes','Histórico de informes','Mensagens preparadas e alterações posteriores') + it('lixeira','Exclusões recentes','Restaurar registros excluídos nos últimos 7 dias') + it('livres', 'Datas livres', 'Datas ainda sem orador') + it('compartilhar', 'Compartilhar', 'Texto da programação para o WhatsApp') + it('rodizio', 'Rodízio', 'Quem está há mais tempo sem') + it('relatorios', 'Relatórios', 'Rankings por período') + it('cadastros', 'Cadastros', 'Oradores, congregações e esboços') + it('dados', 'Dados e planilha', 'Importar, exportar e backup') + it('config', 'Configurações', 'Intervalo mínimo e preferências') + it('ajuda', 'Ajuda', 'Como usar') + (window.__installEv ? '<button class="btn primary block" data-act="instalar" style="margin-top:8px">Instalar aplicativo</button>' : '');
 };
 V.arranjos = () => {

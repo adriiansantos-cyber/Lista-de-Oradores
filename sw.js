@@ -1,4 +1,4 @@
-const V = 'oradores-5f19162344a37a2d';
+const V = 'oradores-c33b590830d560ca';
 const PREFIX = 'lista-oradores:' + self.registration.scope + ':';
 const CACHE = PREFIX + V;
 const FILES = ['./','index.html','manifest.json','xlsx.full.min.js','icone_app_192.png','icone_app_512.png','icone_app_512_maskable.png'];

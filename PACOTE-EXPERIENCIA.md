@@ -6,6 +6,8 @@ A tela inicial apresenta a mesma sequência nas seções locais e de envios: car
 
 Nos cards de destaque, nas listas da tela inicial e nos cards de pendências, o título identifica o orador como **Nome • Congregação de origem**. Quando não há congregação informada, mostra apenas o nome. O destino do discurso continua identificado separadamente.
 
+Os 12 menus de **Mais opções** possuem ícones junto aos nomes, com o mesmo estilo de traço da navegação inferior. Os ícones acompanham as cores do tema, mantêm os rótulos textuais e não são anunciados separadamente pelo leitor de tela. A navegação e o layout foram conferidos no Chrome, incluindo 320 pixels com texto ampliado.
+
 Pendências reúne os filtros no topo e os indicadores em um resumo compacto. Cada card apresenta data, orador, destino e pendências; as ações ficam em um rodapé separado. **Solicitar** abre a revisão da mensagem; quando há pedido registrado, aparece **Solicitar novamente**. **Confirmar** continua registrando a confirmação local, mantendo as demais pendências. **Ver detalhes** abre a edição. Os controles se adaptam a telas estreitas, texto ampliado e modo noturno.
 
 A verificação no Chrome cobre as duas listas, a abertura da solicitação sem confirmar o discurso, a confirmação mantendo cântico e imagens pendentes e os controles a 320 pixels com texto muito grande. Capturas: `qa/pendencias-claro.png` e `qa/pendencias-escuro.png`.

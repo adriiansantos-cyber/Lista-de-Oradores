@@ -130,3 +130,8 @@ textarea{min-height:140px;font-family:ui-monospace,Consolas,monospace;font-size:
 @media(max-width:380px){.pend-filters{grid-template-columns:1fr}.pend-actions .quiet{flex-basis:100%}}
 [data-text="maior"] .pend-filters{grid-template-columns:1fr}
 [data-text="maior"] .pend-heading,[data-text="maior"] .pend-actions{flex-direction:column;align-items:stretch}
+
+/* Ícones de navegação seguem o mesmo traço dos menus inferiores. */
+.item .m .menu-title{display:flex;align-items:center;gap:10px}
+.menu-title .i{flex:0 0 22px;width:22px;height:22px;color:var(--p)}
+.item .m .menu-description{padding-left:32px;margin-top:4px;white-space:normal;overflow:visible}
