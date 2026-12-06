@@ -178,6 +178,29 @@
     const count = k => lista.filter(r => r.faltas.includes(k)).length;
     return { total: R.length, lista, semConfirmacao: count('confirmação'), semCantico: count('cântico'), semImagens: count('imagens'), semOrador: count('orador') };
   }
+  function podeSubstituir(p, today = D.today()) {
+    return !!(p && p.tipo !== 'envio' && D.parse(p.data) >= today && norm(p.orador) && key(p.confirmado) !== 'sim');
+  }
+  function candidatosSubstituicao(st, p) {
+    if (!podeSubstituir(p)) return [];
+    const local = key(destinoDe(st, p));
+    return st.oradores.filter(o => key(o.nome) && key(o.nome) !== key(p.orador))
+      .map(o => {
+        const { orador, conflito } = alerta(st, { ...p, orador: o.nome, esboco: null });
+        return { nome: o.nome, cong: o.cong, local: !!local && key(o.cong) === local, repeticao: orador, conflito };
+      })
+      .filter(o => !o.conflito)
+      .sort((a, b) => Number(!!a.repeticao) - Number(!!b.repeticao) || Number(b.local) - Number(a.local) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  }
+  function substituirOrador(st, p, nome, manterEsboco) {
+    if (!podeSubstituir(p)) throw new Error('Este discurso não está disponível para substituição.');
+    const o = st.oradores.find(o => key(o.nome) && key(o.nome) === key(nome) && key(o.nome) !== key(p.orador));
+    if (!o) throw new Error('Escolha um orador substituto cadastrado.');
+    const novo = { ...p, orador: o.nome, origem: norm(o.cong), esboco: manterEsboco ? p.esboco : null,
+      confirmado: '', pedido: '', cantico: '', imagens: '' };
+    if (alerta(st, novo).conflito) throw new Error('O substituto já tem um discurso nessa data.');
+    return novo;
+  }
   /* ---------- Datas livres ---------- */
   function datasLivres(st, iniISO, fimISO, dow) {
     const ini = D.parse(iniISO), fim = D.parse(fimISO), R = localRows(st), out = [];
@@ -405,5 +428,5 @@
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['CONGREGAÇÃO LOCAL', st.config.local || '']]), 'CONFIGURAÇÕES');
     return XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellDates: true });
   }
-  root.Core = { searchKey, ordenar, buscar, snapshotInforme, registrarInforme, informeAlterado, excluirRecente, restaurarExclusao, calendario, informeEnvio, vcardPhones, origemDe, destinoDe, localRows, participa, arranjos, restoreState, MODELO_PADRAO, historico, horaDe, mensagemConfirmacao, foneWa, confirmacoes, D, norm, key, num, newId, emptyState, congDe, temaDe, allCongs, rows, alerta, escalar, rodizio, faltas, pendencias, datasLivres, compartilhar, relatorios, indicadores, importWorkbook, exportWorkbook };
+  root.Core = { searchKey, ordenar, buscar, snapshotInforme, registrarInforme, informeAlterado, excluirRecente, restaurarExclusao, calendario, informeEnvio, vcardPhones, origemDe, destinoDe, localRows, participa, arranjos, restoreState, MODELO_PADRAO, historico, horaDe, mensagemConfirmacao, foneWa, confirmacoes, D, norm, key, num, newId, emptyState, congDe, temaDe, allCongs, rows, alerta, escalar, rodizio, faltas, pendencias, podeSubstituir, candidatosSubstituicao, substituirOrador, datasLivres, compartilhar, relatorios, indicadores, importWorkbook, exportWorkbook };
 })(typeof window !== 'undefined' ? window : globalThis);

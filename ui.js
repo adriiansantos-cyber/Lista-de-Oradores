@@ -10,7 +10,7 @@ let st = load();
 const ui = { route: 'inicio', esc: { data: '', int: null, cong: '', draft: {}, no: 8, ne: 8 }, prog: { filtro: 'prox', tipo: 'todos', q:'', ordem:'data', mes: '', dia: '', orador: '' }, pend: { dias: null }, livres: { ini: '', fim: '', dow: null }, comp: { ini: '', fim: '', tipo: 'local', orador: '' }, rod: { aba: 'o', n: 30, q: '', tipo:'local', ini:'', fim:'', ordem:'lastD' }, rel: { ano: 'todos', aba: 'o', n: 30, tipo: 'local' }, cad: { aba: 'o', q: '', ordem:'nome' }, busca:{q:'',ordem:'nome'}, logs:{q:''}, form: null, imp: null, hist: { tipo: 'o', id: '', modalidade: 'todos' }, hstack: [], hfrom: 'cadastros', msgs: { dias: 30 } };
 
 function load() { try { const raw = localStorage.getItem(LS); if (raw) return C.restoreState(JSON.parse(raw)); } catch (e) { setTimeout(() => toast('Não foi possível carregar os dados. Restaure um backup válido.'), 0); } return C.emptyState(); }
-function save() { try { localStorage.setItem(LS, JSON.stringify(st)); } catch (e) { toast('Não foi possível salvar no aparelho.'); } }
+function save(state = st) { try { localStorage.setItem(LS, JSON.stringify(state)); return true; } catch (e) { toast('Não foi possível salvar no aparelho.'); return false; } }
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const I = { home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.2.6 3.5 2.6 3.5 5"/>', alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>', grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>' };
@@ -188,8 +188,12 @@ V.pend = () => {
   h += '<p class="sub pend-summary">' + P.total + ' discursos no período · ' + P.semConfirmacao + ' sem confirmação · ' + P.semCantico + ' sem cântico · ' + P.semImagens + ' com imagens a definir</p>';
   if (!P.lista.length) return h + '<div class="empty">Tudo certo nesse período. 🎉</div>';
   P.lista.forEach(r => {
-    const confirma = r.tipo !== 'envio' && r.faltas.includes('confirmação') && r.orador;
-    h += '<article class="card pend-card"><div class="pend-heading"><span>' + esc(D.brFull(r.d)) + (r.hora ? ' · ' + esc(r.hora) : '') + '</span><span class="sub">' + (r.faltam === 0 ? 'Hoje' : 'Em ' + fmtDias(r.faltam)) + '</span></div><h3>' + speakerHeading(r) + '</h3><p class="sub">' + (r.tipo === 'envio' ? 'Envio para ' : 'Local · ') + esc(r.destino || 'congregação local') + '</p><div class="pend-status">' + r.faltas.map(x => '<span class="chip warn">' + ({'confirmação':'A confirmar','cântico':'Cântico a definir','imagens':'Imagens a definir'}[x] || esc(x)) + '</span>').join('') + '</div>' + (confirma && r.pedido ? '<p class="sub pend-request">Solicitação registrada em ' + D.brFull(D.parse(r.pedido)) + ' · aguardando resposta</p>' : '') + '<div class="pend-actions">' + (confirma ? '<button class="btn primary" data-act="msg" data-id="' + r.id + '">' + svg('message') + (r.pedido ? 'Solicitar novamente' : 'Solicitar') + '</button><button class="btn" data-act="confirmar" data-id="' + r.id + '">' + svg('check') + 'Confirmar</button>' : '') + '<button class="btn quiet" data-act="editProg" data-id="' + r.id + '">Ver detalhes</button></div></article>';
+    const confirma = C.podeSubstituir(r), recusado = key(r.confirmado) === 'não';
+    const labels = { 'confirmação': recusado ? 'Presença recusada' : 'A confirmar', 'cântico': 'Cântico a definir', 'imagens': 'Imagens a definir' };
+    const actions = confirma ? '<button class="btn primary" data-act="msg" data-id="' + esc(r.id) + '">' + svg('message') + (r.pedido ? 'Solicitar novamente' : 'Solicitar') + '</button>' +
+      '<button class="btn" data-act="confirmar" data-id="' + esc(r.id) + '">' + svg('check') + 'Confirmar</button>' +
+      '<button class="btn" data-act="trocarOrador" data-id="' + esc(r.id) + '">' + svg('exchange') + 'Substituir orador</button>' : '';
+    h += '<article class="card pend-card"><div class="pend-heading"><span>' + esc(D.brFull(r.d)) + (r.hora ? ' · ' + esc(r.hora) : '') + '</span><span class="sub">' + (r.faltam === 0 ? 'Hoje' : 'Em ' + fmtDias(r.faltam)) + '</span></div><h3>' + speakerHeading(r) + '</h3><p class="sub">' + (r.tipo === 'envio' ? 'Envio para ' : 'Local · ') + esc(r.destino || 'congregação local') + '</p><div class="pend-status">' + r.faltas.map(x => '<span class="chip warn">' + (labels[x] || esc(x)) + '</span>').join('') + '</div>' + (confirma && r.pedido ? '<p class="sub pend-request">Solicitação registrada em ' + D.brFull(D.parse(r.pedido)) + (recusado ? '' : ' · aguardando resposta') + '</p>' : '') + '<div class="pend-actions">' + actions + '<button class="btn quiet" data-act="editProg" data-id="' + esc(r.id) + '">Ver detalhes</button></div></article>';
   });
   return h;
 };
@@ -377,6 +381,37 @@ function msgPrepare() {
   const p = st.prog.find(x => x.id === ui.form.id), o = st.oradores.find(x => key(x.nome) === key(p.orador)), fone = norm($('#m_fone').value);
   if (o && fone !== (o.fone || '')) o.fone = fone; save(); return { id:p.id, envio: p.tipo === 'envio', fone, text: $('#m_txt').value };
 }
+function abrirSubstituicao(id) {
+  const p = st.prog.find(x => x.id === id);
+  if (!C.podeSubstituir(p)) return toast('Este discurso não está disponível para substituição.');
+  ui.form = { programacao: p };
+  const candidatos = C.candidatosSubstituicao(st, p);
+  const detalhes = '<h2>Substituir orador</h2><p class="sub">' + esc(D.brFull(D.parse(p.data)) + ' · ' + C.horaDe(st, p)) + '</p><p>Orador atual <b>' + esc(p.orador) + '</b></p>';
+  const cancelar = '<button class="btn block" data-act="closeSheet">Cancelar</button>';
+  if (!candidatos.length) return sheet(detalhes + '<p>Nenhum outro orador cadastrado está livre nessa data.</p>' + cancelar);
+  const opcoes = candidatos.map(o => '<option value="' + esc(o.nome) + '">' + esc(o.nome + (o.cong ? ' · ' + o.cong : '') +
+    (o.repeticao ? ' · repetição em ' + D.brFull(D.parse(o.repeticao.data)) : '')) + '</option>').join('');
+  const tema = C.temaDe(st, p.esboco);
+  const esboco = p.esboco ? '<div class="field"><label>Esboço</label><select id="sub_esboco"><option value="manter">Manter nº ' + esc(p.esboco + (tema ? ' · ' + tema : '')) + '</option><option value="definir">Definir depois</option></select></div>' : '';
+  sheet(detalhes + '<div class="field"><label>Orador substituto</label><select id="sub_orador"><option value="">Escolha um orador</option>' + opcoes + '</select></div>' + esboco +
+    '<p class="sub">O substituto ficará a confirmar. Defina o cântico e as imagens com ele.</p>' +
+    '<button class="btn primary block" data-act="salvarSubstituicao" data-msg="sim">Substituir e pedir confirmação</button>' +
+    '<button class="btn block" data-act="salvarSubstituicao">Só substituir</button>' + cancelar);
+}
+function salvarSubstituicao(pedirConfirmacao) {
+  const p = ui.form.programacao, i = st.prog.indexOf(p);
+  if (i < 0) return toast('A programação mudou. Abra o discurso novamente.');
+  let novo;
+  try { novo = C.substituirOrador(st, p, $('#sub_orador').value, $('#sub_esboco')?.value === 'manter'); }
+  catch (e) { return toast(e.message); }
+  const prog = st.prog.slice();
+  prog[i] = novo;
+  const atualizado = { ...st, prog };
+  if (!save(atualizado)) return;
+  st = atualizado;
+  closeSheet(); render(); toast('Orador substituído.');
+  if (pedirConfirmacao) openMsg(novo.id);
+}
 function openHist(t, v) { if (ui.route === 'hist') ui.hstack.push({ ...ui.hist }); else { ui.hstack = []; ui.hfrom = ui.route; } ui.hist = { tipo: t, id: v, modalidade: ui.route === 'relatorios' ? ui.rel.tipo : ui.route === 'rodizio' ? ui.rod.tipo : 'todos' }; closeSheet(); ui.route = 'hist'; render(true); }
 
 /* ---------- formulário de discurso ---------- */
@@ -500,6 +535,8 @@ const A = {
   hist: el => openHist(el.dataset.t, el.dataset.v),
   editFromHist: () => { const h = ui.hist; if (h.tipo === 'o') { const i = st.oradores.findIndex(o => key(o.nome) === key(h.id)); if (i >= 0) openOrad(i); } else if (h.tipo === 'c') openCong(h.id); else openEsb(Number(h.id)); },
   msg: el => openMsg(el.dataset.id),
+  trocarOrador: el => abrirSubstituicao(el.dataset.id),
+  salvarSubstituicao: el => salvarSubstituicao(el.dataset.msg === 'sim'),
   sendMsg: () => {
     const m = msgPrepare(), win = window.open('https://wa.me/' + C.foneWa(m.fone) + '?text=' + encodeURIComponent(m.text),'_blank');
     if (!win) return toast('O navegador bloqueou a abertura. Tente novamente ou copie o texto.');

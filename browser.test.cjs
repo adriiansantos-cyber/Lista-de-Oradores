@@ -76,8 +76,24 @@ async function change(selector,value){await evaluate(`(()=>{const el=document.qu
  assert.equal(await evaluate('__app.st.prog[0].confirmado'),'SIM');
  assert.match(await evaluate('document.querySelector(".pend-card").innerText'),/Cântico a definir/);
  assert.equal(await evaluate('document.querySelectorAll(".pend-card [data-act=confirmar]").length'),0);
+ assert.equal(await evaluate('document.querySelectorAll(".pend-card [data-act=trocarOrador]").length'),0);
  await click('.pend-card [data-act="editProg"]');
  assert.ok(await evaluate('!!document.querySelector(".sheet")'));
+ // A declined local booking can be reassigned in place without carrying over the original response.
+ await evaluate(`(()=>{const s=__app.st,p=s.prog[0];Object.assign(p,{confirmado:'NÃO',cantico:8,imagens:'SIM',pedido:Core.D.iso(Core.D.today()),hora:'19h'});s.oradores.push({nome:'Bruno',cong:'Sul'});s.prog.push({...s.prog[1],id:'qa-conflito',data:p.data});__app.go('pend');})()`);
+ assert.match(await evaluate('document.querySelector(".pend-card").innerText'),/Presença recusada/);
+ await click('[data-act="trocarOrador"]');
+ assert.deepEqual(await evaluate('[...document.querySelector("#sub_orador").options].map(o=>o.value)'),['','Bruno']);
+ await click('[data-act="closeSheet"]');
+ assert.equal(await evaluate('__app.st.prog[0].orador'),'Carlos');
+ await click('[data-act="trocarOrador"]');
+ await change('#sub_orador','Bruno');
+ await click('[data-act="salvarSubstituicao"][data-msg="sim"]');
+ assert.match(await evaluate('document.querySelector("#m_txt").value'),/Olá, Bruno!/);
+ assert.deepEqual(await evaluate(`JSON.parse(localStorage.getItem('lista-oradores-v1')).prog[0]`),{
+   id:'qa-local',tipo:'local',data:await evaluate('Core.D.iso(Core.D.today()+2)'),orador:'Bruno',destino:'Central',
+   esboco:1,cantico:'',imagens:'',confirmado:'',pedido:'',hora:'19h',origem:'Sul'
+ });
  await evaluate('__app.st.prog=[];__app.st.informes=[];__app.st.config.temaVisual="claro";__app.st.config.tamanhoTexto="normal";__app.go("inicio")');
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true},session);
  await click('[data-act="newEnvio"]');
