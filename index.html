@@ -139,6 +139,8 @@ textarea{min-height:140px;font-family:ui-monospace,Consolas,monospace;font-size:
 .pend-card .pend-request{margin-top:10px}
 .pend-actions{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
 .pend-actions .btn{display:flex;align-items:center;justify-content:center;gap:7px;flex:1 1 auto;overflow-wrap:anywhere}
+.pend-confirmation-actions{flex:0 0 100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pend-confirmation-actions .btn{min-width:0}
 .pend-actions .i{flex-shrink:0}.pend-actions .quiet{border-color:transparent;background:transparent;color:var(--mut);flex:0 1 auto}
 @media(max-width:380px){.pend-filters{grid-template-columns:1fr}.pend-actions .quiet{flex-basis:100%}}
 [data-text="maior"] .pend-filters{grid-template-columns:1fr}
@@ -629,7 +631,7 @@ Object.assign(I, {
 });
 const svg = n => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + I[n] + '</svg>';
 let tt; function toast(m, undoId) { const t = $('#toast'); if (undoId) t.innerHTML = esc(m) + ' <button class="btn sm" data-act="undoDelete" data-id="' + esc(undoId) + '">Desfazer</button>'; else t.textContent = m; t.style.display = 'block'; clearTimeout(tt); tt = setTimeout(() => t.style.display = 'none', undoId ? 10000 : 2600); }
-let modalReturn = null, labelCounter = 0;
+let modalReturn = null, modalCancel = null, labelCounter = 0;
 function applyAppearance() {
   const cfg = st.config, dark = cfg.temaVisual === 'escuro' || (cfg.temaVisual === 'sistema' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
   document.documentElement?.setAttribute('data-theme', dark ? 'dark' : 'light');
@@ -651,8 +653,9 @@ function preferenceSettings() {
   const select = (title,prop,options) => '<div class="field"><label>' + title + '</label><select data-chg="preference" data-prop="' + prop + '">' + options.map(([v,t]) => '<option value="' + v + '" ' + (st.config[prop] === v ? 'selected' : '') + '>' + t + '</option>').join('') + '</select></div>';
   return '<div class="card"><h3>Aparência e acessibilidade</h3>' + select('Tema','temaVisual',[['claro','Claro'],['escuro','Modo noturno'],['sistema','Acompanhar o aparelho']]) + select('Tamanho do texto','tamanhoTexto',[['normal','Normal'],['grande','Grande'],['maior','Muito grande']]) + '<div class="field"><label>Contraste reforçado</label><select data-chg="contrast"><option value="nao" ' + (!st.config.altoContraste ? 'selected' : '') + '>Desativado</option><option value="sim" ' + (st.config.altoContraste ? 'selected' : '') + '>Ativado</option></select></div></div>';
 }
-function sheet(html) { const o = $('#overlay'); if (!o.classList.contains?.('on')) modalReturn = document.activeElement; o.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-label="Detalhes e edição" tabindex="-1">' + html + '</div>'; o.classList.add('on'); enhanceAccessibility(); o.querySelector?.('.sheet')?.focus(); $('#app').setAttribute?.('inert',''); }
-function closeSheet() { const o = $('#overlay'); o.classList.remove('on'); o.innerHTML = ''; $('#app').removeAttribute?.('inert'); if (modalReturn?.isConnected) modalReturn.focus(); modalReturn = null; }
+function sheet(html, onCancel = null) { const o = $('#overlay'); if (!o.classList.contains?.('on')) modalReturn = document.activeElement; modalCancel = onCancel; o.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-label="Detalhes e edição" tabindex="-1">' + html + '</div>'; o.classList.add('on'); enhanceAccessibility(); o.querySelector?.('.sheet')?.focus(); $('#app').setAttribute?.('inert',''); }
+function closeSheet() { const o = $('#overlay'); o.classList.remove('on'); o.innerHTML = ''; $('#app').removeAttribute?.('inert'); if (modalReturn?.isConnected) modalReturn.focus(); modalReturn = null; modalCancel = null; }
+function cancelSheet() { if (modalCancel) modalCancel(); else closeSheet(); }
 function go(r) { if (r === 'msgs') r = 'pend'; ui.route = r; closeSheet(); render(true); }
 function render(reset) {
   const v = $('#view'), sc = v.scrollTop;
@@ -789,9 +792,9 @@ V.pend = () => {
   P.lista.forEach(r => {
     const confirma = C.podeSubstituir(r), recusado = key(r.confirmado) === 'não';
     const labels = { 'confirmação': recusado ? 'Presença recusada' : 'A confirmar', 'cântico': 'Cântico a definir', 'imagens': 'Imagens a definir' };
-    const actions = confirma ? '<button class="btn primary" data-act="msg" data-id="' + esc(r.id) + '">' + svg('message') + (r.pedido ? 'Solicitar novamente' : 'Solicitar') + '</button>' +
-      '<button class="btn" data-act="confirmar" data-id="' + esc(r.id) + '">' + svg('check') + 'Confirmar</button>' +
-      '<button class="btn" data-act="trocarOrador" data-id="' + esc(r.id) + '">' + svg('exchange') + 'Substituir orador</button>' : '';
+    const actions = confirma ? '<div class="pend-confirmation-actions"><button class="btn primary" data-act="msg" data-id="' + esc(r.id) + '">' + svg('message') + '<span>' + (r.pedido ? 'Solicitar novamente' : 'Solicitar') + '</span></button>' +
+      '<button class="btn" data-act="trocarOrador" data-id="' + esc(r.id) + '">' + svg('exchange') + '<span>Substituir orador</span></button></div>' +
+      '<button class="btn" data-act="confirmar" data-id="' + esc(r.id) + '">' + svg('check') + 'Confirmar</button>' : '';
     h += '<article class="card pend-card"><div class="pend-heading"><span>' + esc(D.brFull(r.d)) + (r.hora ? ' · ' + esc(r.hora) : '') + '</span><span class="sub">' + (r.faltam === 0 ? 'Hoje' : 'Em ' + fmtDias(r.faltam)) + '</span></div><h3>' + speakerHeading(r) + '</h3><p class="sub">' + (r.tipo === 'envio' ? 'Envio para ' : 'Local · ') + esc(r.destino || 'congregação local') + '</p><div class="pend-status">' + r.faltas.map(x => '<span class="chip warn">' + (labels[x] || esc(x)) + '</span>').join('') + '</div>' + (confirma && r.pedido ? '<p class="sub pend-request">Solicitação registrada em ' + D.brFull(D.parse(r.pedido)) + (recusado ? '' : ' · aguardando resposta') + '</p>' : '') + '<div class="pend-actions">' + actions + '<button class="btn quiet" data-act="editProg" data-id="' + esc(r.id) + '">Ver detalhes</button></div></article>';
   });
   return h;
@@ -980,14 +983,14 @@ function msgPrepare() {
   const p = st.prog.find(x => x.id === ui.form.id), o = st.oradores.find(x => key(x.nome) === key(p.orador)), fone = norm($('#m_fone').value);
   if (o && fone !== (o.fone || '')) o.fone = fone; save(); return { id:p.id, envio: p.tipo === 'envio', fone, text: $('#m_txt').value };
 }
-function abrirSubstituicao(id) {
+function abrirSubstituicao(id, onCancel) {
   const p = st.prog.find(x => x.id === id);
   if (!C.podeSubstituir(p)) return toast('Este discurso não está disponível para substituição.');
   ui.form = { programacao: p };
   const candidatos = C.candidatosSubstituicao(st, p);
   const detalhes = '<h2>Substituir orador</h2><p class="sub">' + esc(D.brFull(D.parse(p.data)) + ' · ' + C.horaDe(st, p)) + '</p><p>Orador atual <b>' + esc(p.orador) + '</b></p>';
   const cancelar = '<button class="btn block" data-act="closeSheet">Cancelar</button>';
-  if (!candidatos.length) return sheet(detalhes + '<p>Nenhum outro orador cadastrado está livre nessa data.</p>' + cancelar);
+  if (!candidatos.length) return sheet(detalhes + '<p>Nenhum outro orador cadastrado está livre nessa data.</p>' + cancelar, onCancel);
   const opcoes = candidatos.map(o => '<option value="' + esc(o.nome) + '">' + esc(o.nome + (o.cong ? ' · ' + o.cong : '') +
     (o.repeticao ? ' · repetição em ' + D.brFull(D.parse(o.repeticao.data)) : '')) + '</option>').join('');
   const tema = C.temaDe(st, p.esboco);
@@ -995,7 +998,7 @@ function abrirSubstituicao(id) {
   sheet(detalhes + '<div class="field"><label>Orador substituto</label><select id="sub_orador"><option value="">Escolha um orador</option>' + opcoes + '</select></div>' + esboco +
     '<p class="sub">O substituto ficará a confirmar. Defina o cântico e as imagens com ele.</p>' +
     '<button class="btn primary block" data-act="salvarSubstituicao" data-msg="sim">Substituir e pedir confirmação</button>' +
-    '<button class="btn block" data-act="salvarSubstituicao">Só substituir</button>' + cancelar);
+    '<button class="btn block" data-act="salvarSubstituicao">Só substituir</button>' + cancelar, onCancel);
 }
 function salvarSubstituicao(pedirConfirmacao) {
   const p = ui.form.programacao, i = st.prog.indexOf(p);
@@ -1020,17 +1023,25 @@ function openProg(init, id) {
   ui.form.id = id || null;
   const f = ui.form;
   const opt = (v, cur, t) => '<option value="' + v + '" ' + (v === cur ? 'selected' : '') + '>' + t + '</option>';
+  const substituir = C.podeSubstituir(p) ? '<option value="substituir">Substituir orador</option>' : '';
   let ops = '<option value="">— definir depois —</option>' + sortedOrad().map(o => '<option value="' + esc(o.nome) + '" ' + (key(o.nome) === key(f.orador) ? 'selected' : '') + '>' + esc(o.nome) + (o.cong ? ' — ' + esc(o.cong) : '') + '</option>').join('');
   if (f.orador && !st.oradores.some(o => key(o.nome) === key(f.orador))) ops += '<option selected value="' + esc(f.orador) + '">' + esc(f.orador) + ' (não cadastrado)</option>';
   if (!f.origem) f.origem = C.origemDe(st, f);
   if (!f.destino) f.destino = C.destinoDe(st, f);
   const arrangementFields = '<div class="field"><label>Modalidade</label><select id="f_tipo" data-chg="formTipo">' + opt('local', f.tipo || 'local', 'Na congregação local') + opt('envio', f.tipo, 'Envio para outra congregação') + '</select></div><div class="field"><label>Congregação onde será o discurso</label><select id="f_dest" data-chg="formChg">' + congOptions(f.destino) + '</select><div class="sub">Para envios, escolha a congregação que receberá o orador local.</div></div>';
-  sheet('<h2>' + (id ? 'Editar discurso' : 'Novo discurso') + '</h2>' + arrangementFields + '<div id="alertbox"></div><div class="field"><label>Data</label><input type="date" id="f_data" value="' + esc(f.data) + '" data-inp="formChg"></div><div class="field"><label>Orador</label><select id="f_orad" data-chg="formChg">' + ops + '</select><div class="sub" id="f_cong"></div></div><div class="field"><label>Nº do esboço</label><input type="number" inputmode="numeric" id="f_esb" value="' + esc(f.esboco) + '" data-inp="formChg"><div class="sub" id="f_tema"></div></div><div class="row"><div class="field"><label>Cântico</label><input type="text" inputmode="numeric" id="f_cant" value="' + esc(f.cantico) + '"></div><div class="field"><label>Imagens</label><select id="f_img">' + opt('', f.imagens, '—') + opt('SIM', f.imagens, 'SIM') + opt('NÃO', f.imagens, 'NÃO') + '</select></div><div class="field" id="confirmationField"><label>Confirmado</label><select id="f_conf">' + opt('', f.confirmado, '—') + opt('SIM', f.confirmado, 'SIM') + opt('NÃO', f.confirmado, 'NÃO') + '</select></div></div><div class="field"><label>Horário (opcional)</label><input id="f_hora" value="' + esc(f.hora || '') + '" placeholder="padrão da congregação"></div><div class="row" style="margin:0 0 8px">' + (f.orador ? '<button class="btn sm" data-act="hist" data-t="o" data-v="' + esc(f.orador) + '">Histórico do orador</button>' : '') + (f.esboco !== '' && f.esboco != null ? '<button class="btn sm" data-act="hist" data-t="e" data-v="' + f.esboco + '">Histórico do esboço</button>' : '') + '</div><button class="btn primary block" id="saveDiscourse" data-act="saveProg">Salvar</button><button class="btn block" id="saveMessage" data-act="saveMsg">Salvar e pedir confirmação</button>' + (id ? '<button class="btn danger block" data-act="delProg">Excluir discurso</button>' : '') + '<button class="btn block" data-act="closeSheet">Cancelar</button>');
+  sheet('<h2>' + (id ? 'Editar discurso' : 'Novo discurso') + '</h2>' + arrangementFields + '<div id="alertbox"></div><div class="field"><label>Data</label><input type="date" id="f_data" value="' + esc(f.data) + '" data-inp="formChg"></div><div class="field"><label>Orador</label><select id="f_orad" data-chg="formChg">' + ops + '</select><div class="sub" id="f_cong"></div></div><div class="field"><label>Nº do esboço</label><input type="number" inputmode="numeric" id="f_esb" value="' + esc(f.esboco) + '" data-inp="formChg"><div class="sub" id="f_tema"></div></div><div class="row"><div class="field"><label>Cântico</label><input type="text" inputmode="numeric" id="f_cant" value="' + esc(f.cantico) + '"></div><div class="field"><label>Imagens</label><select id="f_img">' + opt('', f.imagens, '—') + opt('SIM', f.imagens, 'SIM') + opt('NÃO', f.imagens, 'NÃO') + '</select></div><div class="field" id="confirmationField"><label>Confirmado</label><select id="f_conf" data-chg="formConfirmacao">' + opt('', f.confirmado, '—') + opt('SIM', f.confirmado, 'SIM') + opt('NÃO', f.confirmado, 'NÃO') + substituir + '</select></div></div><div class="field"><label>Horário (opcional)</label><input id="f_hora" value="' + esc(f.hora || '') + '" placeholder="padrão da congregação"></div><div class="row" style="margin:0 0 8px">' + (f.orador ? '<button class="btn sm" data-act="hist" data-t="o" data-v="' + esc(f.orador) + '">Histórico do orador</button>' : '') + (f.esboco !== '' && f.esboco != null ? '<button class="btn sm" data-act="hist" data-t="e" data-v="' + f.esboco + '">Histórico do esboço</button>' : '') + '</div><button class="btn primary block" id="saveDiscourse" data-act="saveProg">Salvar</button><button class="btn block" id="saveMessage" data-act="saveMsg">Salvar e pedir confirmação</button>' + (id ? '<button class="btn danger block" data-act="delProg">Excluir discurso</button>' : '') + '<button class="btn block" data-act="closeSheet">Cancelar</button>');
   $('#f_dest').disabled = f.tipo !== 'envio';
   formChg();
 }
 function readForm() {
   const f = ui.form; f.data = $('#f_data').value; const selected = $('#f_orad').value; if (key(f.orador) !== key(selected)) f.origem = C.congDe(st, selected); f.orador = selected; f.tipo = $('#f_tipo').value; f.destino = $('#f_dest').value; const e = C.num($('#f_esb').value); f.esboco = e == null ? '' : e; return f;
+}
+function alterarConfirmacao(el) {
+  if (el.value !== 'substituir') { ui.form.confirmado = el.value; return; }
+  const f = readForm();
+  el.value = f.confirmado || '';
+  const rascunho = { ...f, cantico: $('#f_cant').value, imagens: $('#f_img').value, hora: $('#f_hora').value };
+  abrirSubstituicao(f.id, () => { openProg(rascunho, f.id); $('#f_conf').focus(); });
 }
 function formChg() {
   if (!$('#f_data')) return; const f = readForm(), box = $('#alertbox');
@@ -1130,7 +1141,7 @@ const A = {
   verEnvios: () => { ui.prog.tipo = 'envio'; go('prog'); },
   verLocais: () => { ui.prog.tipo = 'local'; go('prog'); },
   compEnvios: () => { ui.comp.tipo = 'envio'; ui.comp.orador = ''; go('compartilhar'); },
-  pickContactFile: () => $('#fileContact').click(), pickContact, enviarOrador: el => beginProg({tipo:'envio', orador:el.dataset.v, destino:''}), newEnvio: () => beginProg({tipo:'envio', destino:''}), closeSheet, newProg: () => beginProg(), editProg: el => openProg({}, el.dataset.id), saveProg: () => saveProg(false), saveMsg: () => saveProg(true),
+  pickContactFile: () => $('#fileContact').click(), pickContact, enviarOrador: el => beginProg({tipo:'envio', orador:el.dataset.v, destino:''}), newEnvio: () => beginProg({tipo:'envio', destino:''}), closeSheet: cancelSheet, newProg: () => beginProg(), editProg: el => openProg({}, el.dataset.id), saveProg: () => saveProg(false), saveMsg: () => saveProg(true),
   hist: el => openHist(el.dataset.t, el.dataset.v),
   editFromHist: () => { const h = ui.hist; if (h.tipo === 'o') { const i = st.oradores.findIndex(o => key(o.nome) === key(h.id)); if (i >= 0) openOrad(i); } else if (h.tipo === 'c') openCong(h.id); else openEsb(Number(h.id)); },
   msg: el => openMsg(el.dataset.id),
@@ -1231,6 +1242,7 @@ const CH = {
   histTipo: el => { ui.hist.modalidade = el.value; render(); },
   progTipo: el => { ui.prog.tipo = el.value; render(); },
   contactNumber: el => { if (el.value) $('#o_fone').value = el.value; },
+  formConfirmacao: alterarConfirmacao,
   formTipo: el => { ui.form.tipo = el.value; $('#f_dest').disabled = el.value !== 'envio'; $('#f_dest').value = el.value === 'local' ? st.config.local : ''; formChg(); },
   cfgLocal: el => { const name = norm(el.value); if (st.config.local && key(name) !== key(st.config.local) && st.prog.length) { toast('Para preservar os arranjos, renomeie a congregação no cadastro.'); el.value = st.config.local; return; } st.config.local = name; if (name) st.prog.forEach(p => { if (!p.tipo || p.tipo === 'local') { p.tipo = 'local'; if (!p.destino) p.destino = name; if (!p.origem) p.origem = C.congDe(st, p.orador); } }); save(); toast('Congregação local salva.'); },
   escData: el => { ui.esc.data = el.value; render(); }, escInt: el => { ui.esc.int = Math.max(0, Number(el.value) || 0); render(); }, escCong: el => { ui.esc.cong = el.value; ui.esc.no = 8; render(); },
@@ -1248,7 +1260,7 @@ const INP = { globalSearch: el => searchInput(el,ui.busca,'q'), progSearch: el =
 window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change',applyAppearance);
 document.addEventListener('keydown', e => {
   const modal = document.querySelector('.sheet');
-  if (e.key === 'Escape' && modal) { e.preventDefault(); closeSheet(); return; }
+  if (e.key === 'Escape' && modal) { e.preventDefault(); cancelSheet(); return; }
   if (e.key === 'Tab' && modal) {
     const focusable = [...modal.querySelectorAll('button,input,select,textarea,a[href],[tabindex="0"]')].filter(el => !el.disabled && el.getClientRects().length);
     if (!focusable.length) { e.preventDefault(); modal.focus(); return; }
@@ -1259,7 +1271,7 @@ document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('div[data-act],div[data-go]')) { e.preventDefault(); e.target.click(); }
 });
 document.addEventListener('click', e => {
-  if (e.target.id === 'overlay') { closeSheet(); return; }
+  if (e.target.id === 'overlay') { cancelSheet(); return; }
   const el = e.target.closest('[data-act],[data-go]'); if (!el) return;
   if (el.dataset.act && A[el.dataset.act]) A[el.dataset.act](el, e); else if (el.dataset.go) go(el.dataset.go);
 });

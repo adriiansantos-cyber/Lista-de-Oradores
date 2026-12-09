@@ -72,6 +72,8 @@ async function change(selector,value){await evaluate(`(()=>{const el=document.qu
  await send('Emulation.setDeviceMetricsOverride',{width:320,height:740,deviceScaleFactor:1,mobile:true},session);
  await evaluate('__app.st.config.tamanhoTexto="maior";__app.render()');
  assert.equal(await evaluate('[...document.querySelectorAll(".pend-card,.pend-filters,.pend-actions .btn")].every(e=>e.getBoundingClientRect().right<=innerWidth)'),true,'Pending controls overflow');
+ const botoesAlinhados = `(()=>{const row=document.querySelector('.pend-confirmation-actions');const [solicitar,trocar]=[...row.children].map(el=>el.getBoundingClientRect());return solicitar.top===trocar.top && solicitar.height===trocar.height && Math.abs(solicitar.width-trocar.width)<1 && Math.abs(trocar.right-row.getBoundingClientRect().right)<1;})()`;
+ assert.equal(await evaluate(botoesAlinhados),true,'Request and replacement should share a row at 320px');
  await click('.pend-card [data-act="confirmar"]');
  assert.equal(await evaluate('__app.st.prog[0].confirmado'),'SIM');
  assert.match(await evaluate('document.querySelector(".pend-card").innerText'),/Cântico a definir/);
@@ -79,10 +81,20 @@ async function change(selector,value){await evaluate(`(()=>{const el=document.qu
  assert.equal(await evaluate('document.querySelectorAll(".pend-card [data-act=trocarOrador]").length'),0);
  await click('.pend-card [data-act="editProg"]');
  assert.ok(await evaluate('!!document.querySelector(".sheet")'));
+ assert.equal(await evaluate('!!document.querySelector(\'#f_conf option[value="substituir"]\')'),false);
  // A declined local booking can be reassigned in place without carrying over the original response.
  await evaluate(`(()=>{const s=__app.st,p=s.prog[0];Object.assign(p,{confirmado:'NÃO',cantico:8,imagens:'SIM',pedido:Core.D.iso(Core.D.today()),hora:'19h'});s.oradores.push({nome:'Bruno',cong:'Sul'});s.prog.push({...s.prog[1],id:'qa-conflito',data:p.data});__app.go('pend');})()`);
  assert.match(await evaluate('document.querySelector(".pend-card").innerText'),/Presença recusada/);
- await click('[data-act="trocarOrador"]');
+ assert.equal(await evaluate(botoesAlinhados),true,'Request again and replacement should share a row');
+ await evaluate('__app.go("prog")');
+ await click('[data-act="editProg"][data-id="qa-local"]');
+ await evaluate('document.querySelector("#f_hora").value="20h"');
+ await change('#f_conf','substituir');
+ assert.match(await evaluate('document.querySelector(".sheet h2").textContent'),/Substituir orador/);
+ await click('[data-act="closeSheet"]');
+ assert.deepEqual(await evaluate('[document.querySelector("#f_hora").value, document.querySelector("#f_conf").value]'),['20h','NÃO']);
+ await evaluate('document.querySelector("#f_hora").value="19h"');
+ await change('#f_conf','substituir');
  assert.deepEqual(await evaluate('[...document.querySelector("#sub_orador").options].map(o=>o.value)'),['','Bruno']);
  await click('[data-act="closeSheet"]');
  assert.equal(await evaluate('__app.st.prog[0].orador'),'Carlos');
