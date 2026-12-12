@@ -108,16 +108,23 @@ async function change(selector,value){await evaluate(`(()=>{const el=document.qu
  });
  // Keep the edited records visible across their history, the list and the calendar.
  const cadastrosOriginais = await evaluate('(({config,oradores,congregacoes,horarios,esbocos})=>({config,oradores,congregacoes,horarios,esbocos}))(__app.st)');
- await evaluate(`(()=>{const {st,ui}=__app,p=st.prog[0];p.hora='';st.config.visualizacao='calendario';Object.assign(ui.prog,{orador:'Bruno',dia:p.data,mes:p.data.slice(0,7)});__app.go('cadastros');})()`);
+ await evaluate(`(()=>{const {st,ui}=__app,p=st.prog[0],hoje=Core.D.today();
+   st.prog.push({...p,id:'qa-passado',data:Core.D.iso(hoje-1)},
+     {...p,id:'qa-hoje',data:Core.D.iso(hoje),tipo:undefined},
+     {...p,id:'qa-envio-origem',data:Core.D.iso(hoje+4),tipo:'envio',destino:'Norte'});
+   p.hora='';st.config.visualizacao='calendario';Object.assign(ui.prog,{orador:'Bruno',dia:p.data,mes:p.data.slice(0,7)});__app.go('cadastros');
+ })()`);
  await click('[data-act="hist"][data-v="Bruno"]');
  await click('[data-act="editFromHist"]');
  await change('#o_nome','Bruno Silva'); await change('#o_cong','Norte');
  await click('[data-act="saveOrad"]');
+ assert.deepEqual(await evaluate(`(()=>{const ids=['qa-local','qa-hoje','qa-passado','qa-envio-origem'];return ids.map(id=>__app.st.prog.find(p=>p.id===id).origem);})()`),['Norte','Norte','Sul','Sul']);
  assert.equal(await evaluate('document.querySelector("#view .hero b").textContent'),'Bruno Silva');
  assert.ok(await evaluate('!!document.querySelector(\'[data-act="editProg"][data-id="qa-local"]\')'));
  await evaluate('__app.go("prog")');
  assert.equal(await evaluate('document.querySelector(\'[data-chg="calendarOrador"]\').value'),'Bruno Silva');
- assert.match(await evaluate('document.querySelector(".calendar-details").innerText'),/Bruno Silva[\s\S]*Congregação atual do orador · Norte[\s\S]*Sul → Central/);
+ assert.match(await evaluate('document.querySelector(".calendar-details").innerText'),/Bruno Silva[\s\S]*Norte → Central/);
+ assert.doesNotMatch(await evaluate('document.querySelector(".calendar-details").innerText'),/Sul/);
  await evaluate('__app.go("cadastros")'); await click('[data-act="cadAba"][data-v="c"]');
  await click('[data-act="hist"][data-v="Central"]'); await click('[data-act="editFromHist"]');
  await change('#c_nome','Centro'); await change('#c_hora','18h30'); await click('[data-act="saveCong"]');
@@ -127,7 +134,7 @@ async function change(selector,value){await evaluate(`(()=>{const el=document.qu
  await change('#e_n','21'); await change('#e_tema','Tema atualizado'); await click('[data-act="saveEsb"]');
  assert.equal(await evaluate('document.querySelector("#view .hero b").textContent'),'Nº 21');
  await evaluate('__app.go("prog")');
- assert.match(await evaluate('document.querySelector(".calendar-details").innerText'),/18h30[\s\S]*Nº 21 · Tema atualizado[\s\S]*Sul → Centro/);
+ assert.match(await evaluate('document.querySelector(".calendar-details").innerText'),/18h30[\s\S]*Nº 21 · Tema atualizado[\s\S]*Norte → Centro/);
  await click('.calendar-details [data-act="editProg"]');
  assert.match(await evaluate('document.querySelector("#f_hora").placeholder'),/18h30/);
  const novaData = await evaluate('Core.D.iso(Core.D.today()+40)');
@@ -138,7 +145,7 @@ async function change(selector,value){await evaluate(`(()=>{const el=document.qu
  assert.match(await evaluate('document.querySelector(".calendar-details").innerText'),programacaoEditada);
  await evaluate('__app.go("config")'); await change('[data-chg="cfgVisualizacao"]','lista'); await evaluate('__app.go("prog")');
  assert.match(await evaluate('document.querySelector(\'[data-act="editProg"][data-id="qa-local"]\').innerText'),programacaoEditada);
- assert.deepEqual(await evaluate(`(()=>{const p=JSON.parse(localStorage.getItem('lista-oradores-v1')).prog[0];return [p.data,p.orador,p.origem,p.destino,p.esboco,p.confirmado];})()`),[novaData,'Bruno Silva','Sul','Centro',21,'NÃO']);
+ assert.deepEqual(await evaluate(`(()=>{const p=JSON.parse(localStorage.getItem('lista-oradores-v1')).prog[0];return [p.data,p.orador,p.origem,p.destino,p.esboco,p.confirmado];})()`),[novaData,'Bruno Silva','Norte','Centro',21,'NÃO']);
  // Restore fixtures for the existing guided scheduling checks.
  await evaluate(`Object.assign(__app.st,${JSON.stringify(cadastrosOriginais)});Object.assign(__app.ui.prog,{mes:'',dia:'',orador:''});`);
  await evaluate('__app.st.prog=[];__app.st.informes=[];__app.st.config.temaVisual="claro";__app.st.config.tamanhoTexto="normal";__app.go("inicio")');
@@ -190,11 +197,18 @@ async function change(selector,value){await evaluate(`(()=>{const el=document.qu
  assert.equal(await evaluate('document.activeElement.getAttribute("role")'),'dialog');
  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'},session);
  assert.equal(await evaluate('!!document.querySelector(".sheet")'),false);
+ // A transfer saved by an older version is repaired on startup and persisted.
+ await evaluate(`(()=>{const k='lista-oradores-v1',s=JSON.parse(localStorage.getItem(k));
+   s.prog.push({id:'qa-carregado',tipo:'local',orador:'Carlos',origem:'Sul',destino:'Central',data:Core.D.iso(Core.D.today()+5)});
+   localStorage.setItem(k,JSON.stringify(s));
+ })()`);
  await send('Page.reload',{},session);
  for(let i=0;i<50;i++){try{if(await evaluate('!!window.__app && document.readyState === "complete"'))break;}catch{}await new Promise(r=>setTimeout(r,100));}
  assert.equal(await evaluate('__app.st.config.temaVisual'),'escuro');
  assert.equal(await evaluate('__app.st.config.visualizacao'),'calendario');
- assert.equal(await evaluate('__app.st.prog.length'),1);
+ assert.equal(await evaluate('__app.st.prog.length'),2);
+ assert.equal(await evaluate(`JSON.parse(localStorage.getItem('lista-oradores-v1')).prog.find(p=>p.id==='qa-carregado').origem`),'Norte');
+ assert.equal(await evaluate(`__app.st.prog.find(p=>p.id==='qa-carregado').origem`),'Norte');
  assert.ok(await evaluate('__app.st.informes.length>=2'));
  assert.equal(errors.length,0,JSON.stringify(errors));
  console.log('OK: Chrome 390px — agendamento guiado completo, informe, tema, calendário, busca, rodízio, revisão e desfazer.');

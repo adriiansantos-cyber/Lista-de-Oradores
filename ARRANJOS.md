@@ -19,10 +19,10 @@ Agora `config.local` identifica a congregação administrada pelo aparelho. Um o
 | Campo | Significado |
 | --- | --- |
 | `tipo` | `local` para discursos na congregação local; `envio` para discursos fora |
-| `origem` | Congregação do orador na ocasião do agendamento |
+| `origem` | Congregação do orador no discurso |
 | `destino` | Congregação onde acontecerá o discurso |
 
-As datas, horários, esboços, confirmações e pedidos continuam no próprio registro. A origem fica preservada ao transferir ou excluir um orador. Renomear uma congregação corrige suas referências, inclusive históricas. A edição de um envio antigo preserva a origem registrada mesmo que o orador tenha sido transferido.
+As datas, horários, esboços, confirmações e pedidos continuam no próprio registro. Os discursos locais de hoje em diante acompanham a congregação atual do orador enquanto ele estiver cadastrado. Os discursos locais anteriores e os envios preservam a origem registrada quando um orador é transferido ou excluído. Renomear uma congregação corrige suas referências, inclusive históricas.
 
 O histórico do orador reúne seus discursos em casa e fora. O histórico da congregação reúne os eventos em que ela participa como origem ou destino, contando o evento uma vez. Rodízio e relatórios de congregações consideram ambas as participações. A tela Arranjos separa os totais enviados e recebidos de cada parceira.
 

@@ -69,7 +69,19 @@
     st.congregacoes.forEach(c => { if (norm(c)) set.set(key(c), norm(c)); });
     return [...set.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   }
-  // Registros antigos continuam locais; os novos guardam origem e destino históricos.
+  // Discursos locais futuros acompanham o cadastro. A origem fica registrada para o histórico e os envios.
+  function atualizarOrigensLocais(st, hoje = D.today()) {
+    const congregacoes = new Map(st.oradores.map(o => [key(o.nome), norm(o.cong)]));
+    let mudou = false;
+    for (const p of st.prog) {
+      if (p.tipo === 'envio' || !(D.parse(p.data) >= hoje)) continue;
+      const atual = congregacoes.get(key(p.orador));
+      if (atual === undefined || p.origem === atual) continue;
+      p.origem = atual;
+      mudou = true;
+    }
+    return mudou;
+  }
   function origemDe(st, p) { return norm(p.origem) || congDe(st, p.orador); }
   function destinoDe(st, p) { return norm(p.destino) || (p.tipo === 'envio' ? '' : norm(st.config.local)); }
   function localRows(st) { return rows(st).filter(p => p.tipo !== 'envio'); }
@@ -428,5 +440,5 @@
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['CONGREGAÇÃO LOCAL', st.config.local || '']]), 'CONFIGURAÇÕES');
     return XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellDates: true });
   }
-  root.Core = { searchKey, ordenar, buscar, snapshotInforme, registrarInforme, informeAlterado, excluirRecente, restaurarExclusao, calendario, informeEnvio, vcardPhones, origemDe, destinoDe, localRows, participa, arranjos, restoreState, MODELO_PADRAO, historico, horaDe, mensagemConfirmacao, foneWa, confirmacoes, D, norm, key, num, newId, emptyState, congDe, temaDe, allCongs, rows, alerta, escalar, rodizio, faltas, pendencias, podeSubstituir, candidatosSubstituicao, substituirOrador, datasLivres, compartilhar, relatorios, indicadores, importWorkbook, exportWorkbook };
+  root.Core = { searchKey, ordenar, buscar, snapshotInforme, registrarInforme, informeAlterado, excluirRecente, restaurarExclusao, calendario, informeEnvio, vcardPhones, atualizarOrigensLocais, origemDe, destinoDe, localRows, participa, arranjos, restoreState, MODELO_PADRAO, historico, horaDe, mensagemConfirmacao, foneWa, confirmacoes, D, norm, key, num, newId, emptyState, congDe, temaDe, allCongs, rows, alerta, escalar, rodizio, faltas, pendencias, podeSubstituir, candidatosSubstituicao, substituirOrador, datasLivres, compartilhar, relatorios, indicadores, importWorkbook, exportWorkbook };
 })(typeof window !== 'undefined' ? window : globalThis);

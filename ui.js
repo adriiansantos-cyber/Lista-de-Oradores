@@ -9,8 +9,24 @@ const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julh
 let st = load();
 const ui = { route: 'inicio', esc: { data: '', int: null, cong: '', draft: {}, no: 8, ne: 8 }, prog: { filtro: 'prox', tipo: 'todos', q:'', ordem:'data', mes: '', dia: '', orador: '' }, pend: { dias: null }, livres: { ini: '', fim: '', dow: null }, comp: { ini: '', fim: '', tipo: 'local', orador: '' }, rod: { aba: 'o', n: 30, q: '', tipo:'local', ini:'', fim:'', ordem:'lastD' }, rel: { ano: 'todos', aba: 'o', n: 30, tipo: 'local' }, cad: { aba: 'o', q: '', ordem:'nome' }, busca:{q:'',ordem:'nome'}, logs:{q:''}, form: null, imp: null, hist: { tipo: 'o', id: '', modalidade: 'todos' }, hstack: [], hfrom: 'cadastros', msgs: { dias: 30 } };
 
-function load() { try { const raw = localStorage.getItem(LS); if (raw) return C.restoreState(JSON.parse(raw)); } catch (e) { setTimeout(() => toast('Não foi possível carregar os dados. Restaure um backup válido.'), 0); } return C.emptyState(); }
-function save(state = st) { try { localStorage.setItem(LS, JSON.stringify(state)); return true; } catch (e) { toast('Não foi possível salvar no aparelho.'); return false; } }
+function load() {
+  try {
+    const raw = localStorage.getItem(LS);
+    if (raw) {
+      const state = C.restoreState(JSON.parse(raw));
+      if (C.atualizarOrigensLocais(state)) save(state);
+      return state;
+    }
+  } catch (e) { setTimeout(() => toast('Não foi possível carregar os dados. Restaure um backup válido.'), 0); }
+  return C.emptyState();
+}
+function save(state = st) {
+  try {
+    C.atualizarOrigensLocais(state);
+    localStorage.setItem(LS, JSON.stringify(state));
+    return true;
+  } catch (e) { setTimeout(() => toast('Não foi possível salvar no aparelho.'), 0); return false; }
+}
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const I = { home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.2.6 3.5 2.6 3.5 5"/>', alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>', grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>' };
