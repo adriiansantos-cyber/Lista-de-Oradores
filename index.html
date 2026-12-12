@@ -697,10 +697,22 @@ function itemProg(r, withCongregation = false) {
   const al = C.alerta(st, r), f = C.faltas(r); let chips = '<span class="chip">' + (r.tipo === 'envio' ? 'Envio' : 'Local') + ' · ' + esc(r.origem || 'origem a definir') + ' → ' + esc(r.destino || 'congregação local') + '</span>';
   if (al.conflito) chips += '<span class="chip bad">Conflito de agenda no mesmo dia</span>';
   if (al.any) chips += '<span class="chip bad">⚠ repetição' + (al.orador ? ' de orador' : '') + (al.esboco ? ' de esboço' : '') + '</span>';
-  if (r.tipo !== 'envio') chips += f.includes('confirmação') ? (r.pedido ? '<span class="chip">pedido enviado em ' + D.br(D.parse(r.pedido)) + '</span>' : '<span class="chip warn">sem confirmação</span>') : '<span class="chip ok">confirmado</span>';
+  if (r.tipo !== 'envio') {
+    if (C.searchKey(r.confirmado) === 'nao') chips += '<span class="chip warn">presença recusada</span>';
+    else if (f.includes('confirmação')) chips += r.pedido ? '<span class="chip">pedido enviado em ' + D.br(D.parse(r.pedido)) + '</span>' : '<span class="chip warn">sem confirmação</span>';
+    else chips += '<span class="chip ok">confirmado</span>';
+  }
   if (f.includes('cântico')) chips += '<span class="chip warn">sem cântico</span>'; else chips += '<span class="chip">cântico ' + esc(r.cantico) + '</span>';
   if (f.includes('imagens')) chips += '<span class="chip warn">imagens?</span>'; else chips += '<span class="chip">imagens ' + esc(r.imagens) + '</span>';
-  return '<div class="item" data-act="editProg" data-id="' + r.id + '" aria-label="' + esc(D.brFull(r.d) + ' · ' + (r.orador || 'Orador a definir')) + '"><div class="d"><b>' + D.br(r.d).slice(0, 2) + '</b><small>' + D.dow3(r.d) + '</small></div><div class="m"><b>' + (withCongregation === true ? speakerHeading(r) : esc(r.orador || 'Orador a definir')) + '</b><div>' + (withCongregation === true ? '' : esc(r.cong || '')) + (r.esboco ? (withCongregation === true ? 'Nº ' : ' · Nº ') + r.esboco + ': ' + esc(C.temaDe(st, r.esboco)) : (withCongregation === true ? 'Tema a definir' : ' · tema a definir')) + '</div>' + chips + '</div></div>';
+  const nome = r.orador || 'Orador a definir';
+  const tema = C.temaDe(st, r.esboco) || 'Tema a definir';
+  let detalhes = '<div>' + (r.esboco ? 'Nº ' + esc(r.esboco) + (withCongregation ? ': ' : ' · ') : '') + esc(tema) + '</div>';
+  if (!withCongregation) {
+    const hora = C.horaDe(st, r), atual = C.congDe(st, r.orador);
+    detalhes = '<div>' + D.brFull(r.d) + (hora ? ' · ' + esc(hora) : '') + '</div>' + detalhes;
+    if (atual && key(atual) !== key(r.origem)) detalhes += '<div>Congregação atual do orador · ' + esc(atual) + '</div>';
+  }
+  return '<div class="item" data-act="editProg" data-id="' + esc(r.id) + '" aria-label="' + esc(D.brFull(r.d) + ' · ' + nome) + '"><div class="d"><b>' + D.br(r.d).slice(0, 2) + '</b><small>' + D.dow3(r.d) + '</small></div><div class="m"><b>' + (withCongregation ? speakerHeading(r) : esc(nome)) + '</b>' + detalhes + chips + '</div></div>';
 }
 const V = {};
 V.busca = () => {
@@ -737,11 +749,12 @@ V.inicio = () => {
 function calendarView() {
   const p = ui.prog, today = D.iso(D.today());
   if (!p.mes) { p.mes = today.slice(0,7); p.dia = today; }
+  const names = [...new Set(st.prog.map(r => r.orador).filter(Boolean))].sort((a,b) => a.localeCompare(b,'pt-BR'));
+  p.orador = names.find(nome => key(nome) === key(p.orador)) || '';
   const month = C.calendario(st, p.mes, p.tipo, p.orador);
   if (!month) { p.mes = today.slice(0,7); p.dia = today; return calendarView(); }
   if (!p.dia.startsWith(p.mes)) p.dia = p.mes + '-01';
   const selected = month.cells.find(c => c.data === p.dia);
-  const names = [...new Set(C.rows(st).map(r => r.orador).filter(Boolean))].sort((a,b) => a.localeCompare(b,'pt-BR'));
   const label = MESES[new Date(month.first * 86400000).getUTCMonth()] + ' ' + D.year(month.first);
   let h = '<div class="calendar-card card"><div class="calendar-toolbar"><button class="btn" data-act="calendarMonth" data-step="-1" aria-label="Mês anterior">‹</button><h2 aria-live="polite">' + label + '</h2><button class="btn" data-act="calendarMonth" data-step="1" aria-label="Próximo mês">›</button></div><button class="btn sm block" data-act="calendarToday">Hoje</button>' + modalidadeSelect(p.tipo, 'calendarTipo') + '<div class="field"><label>Orador</label><select data-chg="calendarOrador"><option value="">Todos os oradores</option>' + names.map(n => '<option value="' + esc(n) + '" ' + (n === p.orador ? 'selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></div><div class="calendar-grid">' + ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(d => '<span class="calendar-weekday">' + d + '</span>').join('');
   month.cells.forEach(c => {
@@ -749,15 +762,27 @@ function calendarView() {
     const description = D.brFull(c.d) + ': ' + c.locais + ' locais, ' + c.envios + ' envios' + (c.livre ? ', data local livre' : '');
     h += '<button class="calendar-day' + (c.data === p.dia ? ' selected' : '') + (c.data === today ? ' today' : '') + '" data-act="calendarDay" data-v="' + c.data + '" aria-label="' + description + '" aria-pressed="' + (c.data === p.dia) + '"' + (c.data === today ? ' aria-current="date"' : '') + '><b>' + Number(c.data.slice(-2)) + '</b><span class="calendar-counts">' + (c.locais ? '<span class="calendar-local" aria-hidden="true">L ' + c.locais + '</span>' : '') + (c.envios ? '<span class="calendar-envio" aria-hidden="true">E ' + c.envios + '</span>' : '') + (c.livre && !c.registros.length ? '<span class="calendar-free" aria-hidden="true">Livre</span>' : '') + '</span></button>';
   });
-  h += '</div><p class="sub">L: discurso local · E: envio. Livre: dia de reunião sem orador local, considerando todos os registros.</p></div><div class="calendar-details" aria-live="polite"><h3>' + D.brFull(D.parse(p.dia)) + ' · ' + selected.registros.length + ' agendamentos</h3>' + (selected.registros.length ? selected.registros.map(itemProg).join('') : '<div class="empty">Nenhum agendamento para os filtros selecionados.</div>') + '</div><button class="btn primary block" data-act="calendarNew">+ Agendar nesta data</button>';
+  h += '</div><p class="sub">L: discurso local · E: envio. Livre: dia de reunião sem orador local, considerando todos os registros.</p></div><div class="calendar-details" aria-live="polite"><h3>' + D.brFull(D.parse(p.dia)) + ' · ' + selected.registros.length + ' agendamentos</h3>' + (selected.registros.length ? selected.registros.map(r => itemProg(r)).join('') : '<div class="empty">Nenhum agendamento para os filtros selecionados.</div>') + '</div><button class="btn primary block" data-act="calendarNew">+ Agendar nesta data</button>';
   return h;
+}
+function acompanharEdicaoProgramacao(anterior, novo) {
+  if (ui.route !== 'prog' || !anterior) return;
+  const p = ui.prog;
+  if (p.tipo === (anterior.tipo || 'local')) p.tipo = novo.tipo || 'local';
+  if (st.config.visualizacao === 'calendario') {
+    if (p.dia === anterior.data) { p.dia = novo.data; p.mes = novo.data.slice(0, 7); }
+    if (p.orador && key(p.orador) === key(anterior.orador)) p.orador = novo.orador;
+  } else if (p.filtro === String(D.year(D.parse(anterior.data))) || (p.filtro === 'prox' && D.parse(novo.data) < D.today())) {
+    p.filtro = String(D.year(D.parse(novo.data)));
+  }
 }
 V.prog = () => {
   if (st.config.visualizacao === 'calendario') return calendarView();
   const t = D.today(), R = C.rows(st).sort((a, b) => a.d - b.d), anos = [...new Set(R.map(r => D.year(r.d)))].sort();
-  let f = ui.prog.filtro; if (f === 'prox' && !R.some(r => r.d >= t) && R.length) f = ui.prog.filtro = 'tudo';
+  let f = ui.prog.filtro;
+  if ((f === 'prox' && !R.some(r => r.d >= t) && R.length) || (f !== 'prox' && f !== 'tudo' && !anos.includes(Number(f)))) f = ui.prog.filtro = 'tudo';
   let list = f === 'prox' ? R.filter(r => r.d >= t) : f === 'tudo' ? R : R.filter(r => D.year(r.d) === Number(f));
-  list = C.ordenar(list.filter(r => (ui.prog.tipo === 'todos' || r.tipo === ui.prog.tipo) && matchesSearch([r.orador,r.origem,r.destino,r.data,D.brFull(r.d),r.esboco,C.temaDe(st,r.esboco)].join(' '),ui.prog.q)),ui.prog.ordem); 
+  list = C.ordenar(list.filter(r => (ui.prog.tipo === 'todos' || r.tipo === ui.prog.tipo) && matchesSearch([r.orador,r.origem,r.destino,C.congDe(st,r.orador),r.data,D.brFull(r.d),C.horaDe(st,r),r.esboco,C.temaDe(st,r.esboco)].join(' '),ui.prog.q)),ui.prog.ordem);
   let h = '<div class="seg"><button data-act="pf" data-v="prox" class="' + (f === 'prox' ? 'on' : '') + '">Próximos</button>' + anos.map(a => '<button data-act="pf" data-v="' + a + '" class="' + (f == a ? 'on' : '') + '">' + a + '</button>').join('') + '<button data-act="pf" data-v="tudo" class="' + (f === 'tudo' ? 'on' : '') + '">Tudo</button></div>';
   h = '<div class="field"><label>Programação</label><select data-chg="progTipo">' + [['todos','Todos os discursos'],['local','Na congregação local'],['envio','Envios para outras congregações']].map(([v,t]) => '<option value="' + v + '" ' + (ui.prog.tipo === v ? 'selected' : '') + '>' + t + '</option>').join('') + '</select></div>' + h;
   if (!list.length) h += '<div class="empty">Nenhum discurso aqui ainda.<br>Toque em + para lançar o primeiro.</div>';
@@ -1011,12 +1036,21 @@ function salvarSubstituicao(pedirConfirmacao) {
   const atualizado = { ...st, prog };
   if (!save(atualizado)) return;
   st = atualizado;
+  acompanharEdicaoProgramacao(p, novo);
   closeSheet(); render(); toast('Orador substituído.');
   if (pedirConfirmacao) openMsg(novo.id);
 }
 function openHist(t, v) { if (ui.route === 'hist') ui.hstack.push({ ...ui.hist }); else { ui.hstack = []; ui.hfrom = ui.route; } ui.hist = { tipo: t, id: v, modalidade: ui.route === 'relatorios' ? ui.rel.tipo : ui.route === 'rodizio' ? ui.rod.tipo : 'todos' }; closeSheet(); ui.route = 'hist'; render(true); }
+function atualizarReferenciaHistorico(tipo, anterior, novo) {
+  for (const h of [ui.hist, ...ui.hstack]) {
+    if (h.tipo === tipo && key(h.id) === key(anterior)) h.id = String(novo);
+  }
+}
 
 /* ---------- formulário de discurso ---------- */
+function chaveConfirmacao(p) {
+  return JSON.stringify([p.tipo || 'local', p.data, key(p.orador), key(C.destinoDe(st, p))]);
+}
 function openProg(init, id) {
   const p = id ? st.prog.find(x => x.id === id) : null;
   ui.form = Object.assign({ id: null, data: nextDate(), tipo: 'local', origem: '', destino: '', orador: '', esboco: '', cantico: '', imagens: '', confirmado: '' }, p ? { ...p, esboco: p.esboco == null ? '' : p.esboco } : {}, init || {});
@@ -1028,6 +1062,7 @@ function openProg(init, id) {
   if (f.orador && !st.oradores.some(o => key(o.nome) === key(f.orador))) ops += '<option selected value="' + esc(f.orador) + '">' + esc(f.orador) + ' (não cadastrado)</option>';
   if (!f.origem) f.origem = C.origemDe(st, f);
   if (!f.destino) f.destino = C.destinoDe(st, f);
+  f.confirmacaoPara ??= chaveConfirmacao(f);
   const arrangementFields = '<div class="field"><label>Modalidade</label><select id="f_tipo" data-chg="formTipo">' + opt('local', f.tipo || 'local', 'Na congregação local') + opt('envio', f.tipo, 'Envio para outra congregação') + '</select></div><div class="field"><label>Congregação onde será o discurso</label><select id="f_dest" data-chg="formChg">' + congOptions(f.destino) + '</select><div class="sub">Para envios, escolha a congregação que receberá o orador local.</div></div>';
   sheet('<h2>' + (id ? 'Editar discurso' : 'Novo discurso') + '</h2>' + arrangementFields + '<div id="alertbox"></div><div class="field"><label>Data</label><input type="date" id="f_data" value="' + esc(f.data) + '" data-inp="formChg"></div><div class="field"><label>Orador</label><select id="f_orad" data-chg="formChg">' + ops + '</select><div class="sub" id="f_cong"></div></div><div class="field"><label>Nº do esboço</label><input type="number" inputmode="numeric" id="f_esb" value="' + esc(f.esboco) + '" data-inp="formChg"><div class="sub" id="f_tema"></div></div><div class="row"><div class="field"><label>Cântico</label><input type="text" inputmode="numeric" id="f_cant" value="' + esc(f.cantico) + '"></div><div class="field"><label>Imagens</label><select id="f_img">' + opt('', f.imagens, '—') + opt('SIM', f.imagens, 'SIM') + opt('NÃO', f.imagens, 'NÃO') + '</select></div><div class="field" id="confirmationField"><label>Confirmado</label><select id="f_conf" data-chg="formConfirmacao">' + opt('', f.confirmado, '—') + opt('SIM', f.confirmado, 'SIM') + opt('NÃO', f.confirmado, 'NÃO') + substituir + '</select></div></div><div class="field"><label>Horário (opcional)</label><input id="f_hora" value="' + esc(f.hora || '') + '" placeholder="padrão da congregação"></div><div class="row" style="margin:0 0 8px">' + (f.orador ? '<button class="btn sm" data-act="hist" data-t="o" data-v="' + esc(f.orador) + '">Histórico do orador</button>' : '') + (f.esboco !== '' && f.esboco != null ? '<button class="btn sm" data-act="hist" data-t="e" data-v="' + f.esboco + '">Histórico do esboço</button>' : '') + '</div><button class="btn primary block" id="saveDiscourse" data-act="saveProg">Salvar</button><button class="btn block" id="saveMessage" data-act="saveMsg">Salvar e pedir confirmação</button>' + (id ? '<button class="btn danger block" data-act="delProg">Excluir discurso</button>' : '') + '<button class="btn block" data-act="closeSheet">Cancelar</button>');
   $('#f_dest').disabled = f.tipo !== 'envio';
@@ -1037,19 +1072,23 @@ function readForm() {
   const f = ui.form; f.data = $('#f_data').value; const selected = $('#f_orad').value; if (key(f.orador) !== key(selected)) f.origem = C.congDe(st, selected); f.orador = selected; f.tipo = $('#f_tipo').value; f.destino = $('#f_dest').value; const e = C.num($('#f_esb').value); f.esboco = e == null ? '' : e; return f;
 }
 function alterarConfirmacao(el) {
-  if (el.value !== 'substituir') { ui.form.confirmado = el.value; return; }
   const f = readForm();
+  if (el.value !== 'substituir') { f.confirmado = el.value; f.confirmacaoPara = chaveConfirmacao(f); return; }
   el.value = f.confirmado || '';
   const rascunho = { ...f, cantico: $('#f_cant').value, imagens: $('#f_img').value, hora: $('#f_hora').value };
   abrirSubstituicao(f.id, () => { openProg(rascunho, f.id); $('#f_conf').focus(); });
 }
 function formChg() {
   if (!$('#f_data')) return; const f = readForm(), box = $('#alertbox');
+  if (f.confirmacaoPara !== chaveConfirmacao(f)) { f.confirmado = ''; $('#f_conf').value = ''; }
   $('#confirmationField').style.display = f.tipo === 'envio' ? 'none' : '';
   $('#saveMessage').textContent = f.tipo === 'envio' ? 'Salvar e gerar informe' : 'Salvar e pedir confirmação';
   $('#saveMessage').style.display = f.tipo === 'envio' ? 'none' : '';
   $('#saveDiscourse').textContent = f.tipo === 'envio' ? 'Salvar e gerar informe' : 'Salvar';
-  $('#f_cong').textContent = f.orador ? 'Congregação: ' + (f.origem || '—') : '';
+  const atual = C.congDe(st, f.orador);
+  $('#f_cong').textContent = f.orador ? 'Origem do discurso: ' + (f.origem || '—') + (atual && key(atual) !== key(f.origem) ? ' · Congregação atual: ' + atual : '') : '';
+  const horaPadrao = C.horaDe(st, { ...f, hora: '' });
+  $('#f_hora').placeholder = horaPadrao ? 'Padrão da congregação: ' + horaPadrao : 'padrão da congregação';
   const tema = f.esboco === '' ? '' : (C.temaDe(st, f.esboco) || 'Esboço não encontrado'); $('#f_tema').textContent = tema;
   if (!f.data) { box.innerHTML = ''; return; }
   const al = C.alerta(st, f), N = st.config.intervalo; let m = [];
@@ -1062,15 +1101,16 @@ function saveProg(thenMsg) {
   const f = readForm(); if (!Number.isFinite(D.parse(f.data))) return toast('Escolha uma data válida.');
   if (f.esboco !== '' && (!Number.isInteger(f.esboco) || f.esboco <= 0)) return toast('Informe um número de esboço inteiro e positivo.');
   if (!norm(st.config.local)) return toast('Defina a congregação local em Configurações.');
-  if (f.tipo === 'local') f.destino = st.config.local;
+  const old = f.id ? st.prog.find(x => x.id === f.id) : null;
+  if (f.tipo === 'local') f.destino = old && old.tipo !== 'envio' ? C.destinoDe(st, old) : st.config.local;
   if (f.tipo === 'envio' && (!norm(f.orador) || key(f.id ? f.origem : C.congDe(st, f.orador)) !== key(st.config.local) || !f.destino || key(f.destino) === key(st.config.local))) return toast('Escolha um orador local e uma congregação de destino diferente.');
   if (C.alerta(st, f).conflito) return toast('O orador já tem um discurso nessa data.');
-  const cv = norm($('#f_cant').value), old = f.id ? st.prog.find(x => x.id === f.id) : null;
+  const cv = norm($('#f_cant').value);
   const entry = { tipo: f.tipo, origem: f.id ? (f.origem || C.congDe(st, f.orador)) : C.congDe(st, f.orador), destino: f.destino, id: f.id || C.newId(), data: f.data, orador: norm(f.orador), esboco: f.esboco === '' ? null : f.esboco, cantico: cv === '' ? '' : (C.num(cv) != null ? C.num(cv) : cv), imagens: $('#f_img').value, confirmado: $('#f_conf').value, hora: norm($('#f_hora').value), pedido: old && key(old.orador) === key(f.orador) && old.data === f.data && key(C.destinoDe(st, old)) === key(f.destino) ? (old.pedido || '') : '' };
   if (entry.tipo === 'envio') { entry.confirmado = ''; entry.pedido = ''; }
-  if (old && (key(old.orador) !== key(entry.orador) || old.data !== entry.data || key(C.destinoDe(st, old)) !== key(entry.destino))) entry.confirmado = '';
+  if (old && f.confirmacaoPara !== chaveConfirmacao(entry)) entry.confirmado = '';
   const i = st.prog.findIndex(x => x.id === entry.id); if (i >= 0) st.prog[i] = entry; else st.prog.push(entry);
-  ui.esc.draft = {}; save();
+  ui.esc.draft = {}; save(); acompanharEdicaoProgramacao(old, entry);
   if (thenMsg === true || entry.tipo === 'envio') { render(); openMsg(entry.id); } else { closeSheet(); render(); toast('Discurso salvo.'); }
 }
 /* ---------- cadastros ---------- */
@@ -1182,7 +1222,18 @@ const A = {
     const nome = norm($('#o_nome').value); if (!nome) return toast('Digite o nome.');
     const cong = norm($('#o_nova').value) || $('#o_cong').value, fone = norm($('#o_fone').value), i = ui.form.i;
     if (st.oradores.some((o, k) => k !== i && key(o.nome) === key(nome))) return toast('Já existe um orador com esse nome.');
-    if (i == null) st.oradores.push({ nome, cong, fone }); else { const old = st.oradores[i].nome; st.prog.forEach(p => { if (key(p.orador) === key(old) && !norm(p.origem)) p.origem = st.oradores[i].cong; }); st.oradores[i] = { nome, cong, fone }; if (key(old) !== key(nome) || old !== nome) st.prog.forEach(p => { if (key(p.orador) === key(old)) p.orador = nome; }); }
+    if (i == null) st.oradores.push({ nome, cong, fone });
+    else {
+      const anterior = st.oradores[i];
+      st.prog.forEach(p => {
+        if (key(p.orador) !== key(anterior.nome)) return;
+        if (!norm(p.origem)) p.origem = anterior.cong;
+        p.orador = nome;
+      });
+      st.oradores[i] = { nome, cong, fone };
+      if (key(ui.prog.orador) === key(anterior.nome)) ui.prog.orador = nome;
+      atualizarReferenciaHistorico('o', anterior.nome, nome);
+    }
     save(); closeSheet(); render(); toast('Orador salvo.');
   },
   delOrad: () => { const o = st.oradores[ui.form.i], n = st.prog.filter(p => key(p.orador) === key(o.nome)).length; if (confirm('Excluir ' + o.nome + '?' + (n ? '\nOs ' + n + ' discursos dele continuam na programação.' : ''))) { st.prog.forEach(p => { if (key(p.orador) === key(o.nome) && !norm(p.origem)) p.origem = o.cong; }); C.excluirRecente(st,'oradores',ui.form.i); save(); closeSheet(); render(); toast('Orador excluído.',st.lixeira.at(-1)?.id); } },
@@ -1191,7 +1242,14 @@ const A = {
     const nome = norm($('#c_nome').value), hora = norm($('#c_hora').value), old = ui.form.name; if (!nome) return toast('Digite o nome.');
     if (C.allCongs(st).some(c => key(c) === key(nome) && key(c) !== key(old))) return toast('Essa congregação já existe.');
     if (old == null) { if (C.allCongs(st).some(c => key(c) === key(nome))) return toast('Essa congregação já existe.'); st.congregacoes.push(nome); }
-    else { if (key(st.config.local) === key(old)) st.config.local = nome; st.prog.forEach(p => { if (key(p.origem) === key(old)) p.origem = nome; if (key(p.destino) === key(old)) p.destino = nome; }); st.oradores.forEach(o => { if (key(o.cong) === key(old)) o.cong = nome; }); st.congregacoes = st.congregacoes.map(c => key(c) === key(old) ? nome : c); delete st.horarios[key(old)]; }
+    else {
+      if (key(st.config.local) === key(old)) st.config.local = nome;
+      st.prog.forEach(p => { if (key(p.origem) === key(old)) p.origem = nome; if (key(p.destino) === key(old)) p.destino = nome; });
+      st.oradores.forEach(o => { if (key(o.cong) === key(old)) o.cong = nome; });
+      st.congregacoes = st.congregacoes.map(c => key(c) === key(old) ? nome : c);
+      delete st.horarios[key(old)];
+      atualizarReferenciaHistorico('c', old, nome);
+    }
     if (hora) st.horarios[key(nome)] = hora; else delete st.horarios[key(nome)];
     save(); closeSheet(); render(); toast('Congregação salva.');
   },
@@ -1200,7 +1258,15 @@ const A = {
   saveEsb: () => {
     const n = C.num($('#e_n').value), tema = norm($('#e_tema').value), old = ui.form.n; if (!Number.isInteger(n) || n <= 0 || !tema) return toast('Informe o número e o tema.');
     if (st.esbocos.some(e => e.n === n && e.n !== old)) return toast('Esse número já existe.');
-    if (old == null) st.esbocos.push({ n, tema }); else { const e = st.esbocos.find(x => x.n === old); if (n !== old) st.prog.forEach(p => { if (Number(p.esboco) === old) p.esboco = n; }); e.n = n; e.tema = tema; }
+    if (old == null) st.esbocos.push({ n, tema });
+    else {
+      const e = st.esbocos.find(x => x.n === old);
+      if (n !== old) {
+        st.prog.forEach(p => { if (Number(p.esboco) === old) p.esboco = n; });
+        atualizarReferenciaHistorico('e', old, n);
+      }
+      e.n = n; e.tema = tema;
+    }
     st.esbocos.sort((a, b) => a.n - b.n); save(); closeSheet(); render(); toast('Esboço salvo.');
   },
   delEsb: () => { const n = ui.form.n; if (confirm('Excluir o esboço ' + n + '?')) { C.excluirRecente(st,'esbocos',st.esbocos.findIndex(e => e.n === n)); save(); closeSheet(); render(); toast('Esboço excluído.',st.lixeira.at(-1)?.id); } },

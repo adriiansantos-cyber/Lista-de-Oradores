@@ -86,6 +86,10 @@ async function change(selector,value){await evaluate(`(()=>{const el=document.qu
  await evaluate(`(()=>{const s=__app.st,p=s.prog[0];Object.assign(p,{confirmado:'NÃO',cantico:8,imagens:'SIM',pedido:Core.D.iso(Core.D.today()),hora:'19h'});s.oradores.push({nome:'Bruno',cong:'Sul'});s.prog.push({...s.prog[1],id:'qa-conflito',data:p.data});__app.go('pend');})()`);
  assert.match(await evaluate('document.querySelector(".pend-card").innerText'),/Presença recusada/);
  assert.equal(await evaluate(botoesAlinhados),true,'Request again and replacement should share a row');
+ await click('[data-act="trocarOrador"]');
+ assert.deepEqual(await evaluate('[...document.querySelector("#sub_orador").options].map(o=>o.value)'),['','Bruno']);
+ await click('[data-act="closeSheet"]');
+ assert.equal(await evaluate('__app.st.prog[0].orador'),'Carlos');
  await evaluate('__app.go("prog")');
  await click('[data-act="editProg"][data-id="qa-local"]');
  await evaluate('document.querySelector("#f_hora").value="20h"');
@@ -95,10 +99,6 @@ async function change(selector,value){await evaluate(`(()=>{const el=document.qu
  assert.deepEqual(await evaluate('[document.querySelector("#f_hora").value, document.querySelector("#f_conf").value]'),['20h','NÃO']);
  await evaluate('document.querySelector("#f_hora").value="19h"');
  await change('#f_conf','substituir');
- assert.deepEqual(await evaluate('[...document.querySelector("#sub_orador").options].map(o=>o.value)'),['','Bruno']);
- await click('[data-act="closeSheet"]');
- assert.equal(await evaluate('__app.st.prog[0].orador'),'Carlos');
- await click('[data-act="trocarOrador"]');
  await change('#sub_orador','Bruno');
  await click('[data-act="salvarSubstituicao"][data-msg="sim"]');
  assert.match(await evaluate('document.querySelector("#m_txt").value'),/Olá, Bruno!/);
@@ -106,6 +106,41 @@ async function change(selector,value){await evaluate(`(()=>{const el=document.qu
    id:'qa-local',tipo:'local',data:await evaluate('Core.D.iso(Core.D.today()+2)'),orador:'Bruno',destino:'Central',
    esboco:1,cantico:'',imagens:'',confirmado:'',pedido:'',hora:'19h',origem:'Sul'
  });
+ // Keep the edited records visible across their history, the list and the calendar.
+ const cadastrosOriginais = await evaluate('(({config,oradores,congregacoes,horarios,esbocos})=>({config,oradores,congregacoes,horarios,esbocos}))(__app.st)');
+ await evaluate(`(()=>{const {st,ui}=__app,p=st.prog[0];p.hora='';st.config.visualizacao='calendario';Object.assign(ui.prog,{orador:'Bruno',dia:p.data,mes:p.data.slice(0,7)});__app.go('cadastros');})()`);
+ await click('[data-act="hist"][data-v="Bruno"]');
+ await click('[data-act="editFromHist"]');
+ await change('#o_nome','Bruno Silva'); await change('#o_cong','Norte');
+ await click('[data-act="saveOrad"]');
+ assert.equal(await evaluate('document.querySelector("#view .hero b").textContent'),'Bruno Silva');
+ assert.ok(await evaluate('!!document.querySelector(\'[data-act="editProg"][data-id="qa-local"]\')'));
+ await evaluate('__app.go("prog")');
+ assert.equal(await evaluate('document.querySelector(\'[data-chg="calendarOrador"]\').value'),'Bruno Silva');
+ assert.match(await evaluate('document.querySelector(".calendar-details").innerText'),/Bruno Silva[\s\S]*Congregação atual do orador · Norte[\s\S]*Sul → Central/);
+ await evaluate('__app.go("cadastros")'); await click('[data-act="cadAba"][data-v="c"]');
+ await click('[data-act="hist"][data-v="Central"]'); await click('[data-act="editFromHist"]');
+ await change('#c_nome','Centro'); await change('#c_hora','18h30'); await click('[data-act="saveCong"]');
+ assert.equal(await evaluate('document.querySelector("#view .hero b").textContent'),'Centro');
+ await evaluate('__app.go("cadastros")'); await click('[data-act="cadAba"][data-v="e"]');
+ await click('[data-act="hist"][data-v="1"]'); await click('[data-act="editFromHist"]');
+ await change('#e_n','21'); await change('#e_tema','Tema atualizado'); await click('[data-act="saveEsb"]');
+ assert.equal(await evaluate('document.querySelector("#view .hero b").textContent'),'Nº 21');
+ await evaluate('__app.go("prog")');
+ assert.match(await evaluate('document.querySelector(".calendar-details").innerText'),/18h30[\s\S]*Nº 21 · Tema atualizado[\s\S]*Sul → Centro/);
+ await click('.calendar-details [data-act="editProg"]');
+ assert.match(await evaluate('document.querySelector("#f_hora").placeholder'),/18h30/);
+ const novaData = await evaluate('Core.D.iso(Core.D.today()+40)');
+ await change('#f_data',novaData); await change('#f_hora','20h'); await change('#f_cant','17');
+ await change('#f_img','NÃO'); await change('#f_conf','NÃO'); await click('[data-act="saveProg"]');
+ assert.equal(await evaluate('document.querySelector(".calendar-day.selected").dataset.v'),novaData);
+ const programacaoEditada = /20h[\s\S]*Tema atualizado[\s\S]*presença recusada[\s\S]*cântico 17[\s\S]*imagens NÃO/;
+ assert.match(await evaluate('document.querySelector(".calendar-details").innerText'),programacaoEditada);
+ await evaluate('__app.go("config")'); await change('[data-chg="cfgVisualizacao"]','lista'); await evaluate('__app.go("prog")');
+ assert.match(await evaluate('document.querySelector(\'[data-act="editProg"][data-id="qa-local"]\').innerText'),programacaoEditada);
+ assert.deepEqual(await evaluate(`(()=>{const p=JSON.parse(localStorage.getItem('lista-oradores-v1')).prog[0];return [p.data,p.orador,p.origem,p.destino,p.esboco,p.confirmado];})()`),[novaData,'Bruno Silva','Sul','Centro',21,'NÃO']);
+ // Restore fixtures for the existing guided scheduling checks.
+ await evaluate(`Object.assign(__app.st,${JSON.stringify(cadastrosOriginais)});Object.assign(__app.ui.prog,{mes:'',dia:'',orador:''});`);
  await evaluate('__app.st.prog=[];__app.st.informes=[];__app.st.config.temaVisual="claro";__app.st.config.tamanhoTexto="normal";__app.go("inicio")');
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true},session);
  await click('[data-act="newEnvio"]');
