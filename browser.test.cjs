@@ -9,6 +9,8 @@ function send(method,params={},sessionId){return new Promise((resolve,reject)=>{
 async function evaluate(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true},session);if(r.exceptionDetails)throw new Error(JSON.stringify(r.exceptionDetails));return r.result.value;}
 async function click(selector){await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);}
 async function change(selector,value){await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('change',{bubbles:true}));})()`);}
+async function searchWizard(value){await evaluate(`(()=>{const el=document.querySelector('.wizard-picker input[type="search"]');el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('input',{bubbles:true}));})()`);}
+async function wizardResults(){return evaluate('[...document.querySelectorAll(".wizard-choice:not([hidden])")].map(el=>el.dataset.value)');}
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  browser=cp.spawn(chrome,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile],{stdio:['ignore','ignore','pipe'],windowsHide:true});
@@ -76,6 +78,16 @@ async function change(selector,value){await evaluate(`(()=>{const el=document.qu
  assert.equal(await evaluate(botoesAlinhados),true,'Request and replacement should share a row at 320px');
  await click('.pend-card [data-act="confirmar"]');
  assert.equal(await evaluate('__app.st.prog[0].confirmado'),'SIM');
+ assert.match(await evaluate('document.querySelector("#groupConfirmationText").value'),/Orador: Carlos\nCongregação do orador: Norte\nTema: Nº 1 · Tema de teste\nCântico: A definir\nMídias: A definir/);
+ await click('[data-act="editarConfirmacaoGrupo"]');
+ await change('#f_cant','45'); await change('#f_img','NÃO'); await click('[data-act="saveProg"]');
+ assert.match(await evaluate('document.querySelector("#groupConfirmationText").value'),/Cântico: 45\nMídias: Não/);
+ await evaluate('window.open=url=>{window.__whatsapp=url;return {}; }');
+ await click('[data-act="enviarConfirmacaoGrupo"]');
+ assert.equal(await evaluate('new URL(window.__whatsapp).pathname'),'/');
+ assert.equal(await evaluate('new URL(window.__whatsapp).searchParams.get("text")'),await evaluate('document.querySelector("#groupConfirmationText").value'));
+ await click('[data-act="closeSheet"]');
+ await evaluate('__app.st.prog[0].cantico="";__app.render()');
  assert.match(await evaluate('document.querySelector(".pend-card").innerText'),/Cântico a definir/);
  assert.equal(await evaluate('document.querySelectorAll(".pend-card [data-act=confirmar]").length'),0);
  assert.equal(await evaluate('document.querySelectorAll(".pend-card [data-act=trocarOrador]").length'),0);
@@ -106,6 +118,9 @@ async function change(selector,value){await evaluate(`(()=>{const el=document.qu
    id:'qa-local',tipo:'local',data:await evaluate('Core.D.iso(Core.D.today()+2)'),orador:'Bruno',destino:'Central',
    esboco:1,cantico:'',imagens:'',confirmado:'',pedido:'',hora:'19h',origem:'Sul'
  });
+ await click('[data-act="confMsg"]');
+ assert.match(await evaluate('document.querySelector("#groupConfirmationText").value'),/Orador: Bruno\nCongregação do orador: Sul/);
+ await click('[data-act="closeSheet"]');
  // Keep the edited records visible across their history, the list and the calendar.
  const cadastrosOriginais = await evaluate('(({config,oradores,congregacoes,horarios,esbocos})=>({config,oradores,congregacoes,horarios,esbocos}))(__app.st)');
  await evaluate(`(()=>{const {st,ui}=__app,p=st.prog[0],hoje=Core.D.today();
@@ -152,10 +167,17 @@ async function change(selector,value){await evaluate(`(()=>{const el=document.qu
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true},session);
  await click('[data-act="newEnvio"]');
  assert.match(await evaluate('document.querySelector(".sheet").innerText'),/Etapa 1 de 5/);
+ await evaluate(`__app.st.oradores.push({nome:'Álvaro',cong:'Central'});__app.st.congregacoes.push('São José');`);
  await change('#w_tipo','envio');await evaluate('document.querySelector("#w_data").value="2027-01-17"');await click('[data-act="wizardNext"]');
- await change('#w_orador','Ana');await click('[data-act="wizardNext"]');
- await change('#w_destino','Norte');await click('[data-act="wizardNext"]');
- await change('#w_esboco','1');await click('[data-act="wizardNext"]');
+ await click('.wizard-picker summary');
+ await searchWizard('alvaro'); assert.deepEqual(await wizardResults(),['Álvaro']);
+ await searchWizard('Carlos'); assert.deepEqual(await wizardResults(),[]);
+ assert.equal(await evaluate('document.querySelector(".wizard-picker [role=status]").hidden'),false);
+ await searchWizard('ana'); await click('.wizard-choice[data-value="Ana"]'); await click('[data-act="wizardNext"]');
+ await click('.wizard-picker summary'); await searchWizard('sao jose'); assert.deepEqual(await wizardResults(),['São José']);
+ await searchWizard('norte'); await click('.wizard-choice[data-value="Norte"]'); await click('[data-act="wizardNext"]');
+ await click('.wizard-picker summary'); await searchWizard('1'); assert.deepEqual(await wizardResults(),['1']);
+ await searchWizard('tema teste'); await click('.wizard-choice[data-value="1"]'); await click('[data-act="wizardNext"]');
  assert.match(await evaluate('document.querySelector(".sheet").innerText'),/Revise o agendamento/);
  await click('[data-act="wizardSave"]');
  assert.equal(await evaluate('__app.st.prog.length'),1);

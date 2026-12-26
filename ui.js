@@ -375,16 +375,52 @@ function beginProg(init = {}) {
   ui.wizard = {step:1,draft:{tipo:'local',data:nextDate(),orador:'',destino:st.config.local,esboco:'',cantico:'',imagens:'',hora:'',...init}};
   wizardRender();
 }
+function wizardPicker(id, label, placeholder, selection, options, searchLabel) {
+  const selected = options.find(o => key(o.value) === key(selection));
+  const choices = [{ value: '', label: placeholder }, ...options];
+  const buttons = choices.map(o => '<button type="button" class="wizard-choice" data-act="wizardChoice" data-value="' + esc(o.value) + '" aria-pressed="' + (key(o.value) === key(selected?.value)) + '"><span>' + esc(o.label) + '</span></button>').join('');
+  return '<div class="wizard-picker"><span class="wizard-picker-label" id="' + id + '_label">' + label + '</span>' +
+    '<input type="hidden" id="' + id + '" value="' + esc(selected?.value || '') + '">' +
+    '<details><summary aria-labelledby="' + id + '_label ' + id + '_selected"><span id="' + id + '_selected">' + esc(selected?.label || placeholder) + '</span></summary>' +
+    '<div class="wizard-picker-panel"><div class="field"><label>' + searchLabel + '</label><input type="search" data-inp="wizardSearch" autocomplete="off"></div>' +
+    '<div class="wizard-picker-options">' + buttons + '<p class="sub" role="status" hidden>Nenhum resultado encontrado.</p></div></div></details></div>';
+}
+function wizardSearch(input) {
+  const picker = input.closest('.wizard-picker');
+  let encontrados = 0;
+  for (const option of picker.querySelectorAll('.wizard-choice')) {
+    option.hidden = norm(input.value) !== '' && (!option.dataset.value || !matchesSearch(option.textContent, input.value));
+    if (!option.hidden) encontrados++;
+  }
+  picker.querySelector('[role="status"]').hidden = encontrados !== 0;
+}
+function wizardChoice(option) {
+  const picker = option.closest('.wizard-picker'), summary = picker.querySelector('summary');
+  picker.querySelector('input[type="hidden"]').value = option.dataset.value;
+  summary.querySelector('span').textContent = option.textContent;
+  for (const button of picker.querySelectorAll('.wizard-choice')) button.setAttribute('aria-pressed', button === option);
+  picker.querySelector('details').open = false;
+  const input = picker.querySelector('input[type="search"]');
+  input.value = '';
+  wizardSearch(input);
+  summary.focus();
+}
 function wizardRender() {
   const w = ui.wizard, f = w.draft, field = (label,id,input) => '<div class="field"><label for="' + id + '">' + label + '</label>' + input + '</div>';
   let body = '';
   if (w.step === 1) body = field('Modalidade','w_tipo','<select id="w_tipo"><option value="local" ' + (f.tipo === 'local' ? 'selected' : '') + '>Discurso na congregação local</option><option value="envio" ' + (f.tipo === 'envio' ? 'selected' : '') + '>Envio para outras congregações</option></select>') + field('Data','w_data','<input id="w_data" type="date" value="' + esc(f.data) + '">');
   if (w.step === 2) {
-    const options = sortedOrad().filter(o => f.tipo !== 'envio' || key(o.cong) === key(st.config.local));
-    body = field('Orador','w_orador','<select id="w_orador"><option value="">' + (f.tipo === 'envio' ? 'Escolha um orador local' : 'Definir depois') + '</option>' + options.map(o => '<option value="' + esc(o.nome) + '" ' + (key(o.nome) === key(f.orador) ? 'selected' : '') + '>' + esc(o.nome) + ' · ' + esc(o.cong) + '</option>').join('') + '</select>') + '<p class="sub">Compromissos do mesmo orador no mesmo dia serão bloqueados.</p>';
+    const options = sortedOrad().filter(o => f.tipo !== 'envio' || key(o.cong) === key(st.config.local))
+      .map(o => ({ value: o.nome, label: o.nome + (o.cong ? ' · ' + o.cong : '') }));
+    body = wizardPicker('w_orador', 'Orador', f.tipo === 'envio' ? 'Escolha um orador local' : 'Definir depois', f.orador, options, 'Buscar orador') +
+      '<p class="sub">Compromissos do mesmo orador no mesmo dia serão bloqueados.</p>';
   }
-  if (w.step === 3) body = f.tipo === 'local' ? '<div class="card"><h3>Congregação de destino</h3><p>' + esc(st.config.local) + '</p></div>' : field('Congregação de destino','w_destino','<select id="w_destino"><option value="">Escolha a congregação</option>' + C.allCongs(st).filter(c => key(c) !== key(st.config.local)).map(c => '<option value="' + esc(c) + '" ' + (key(c) === key(f.destino) ? 'selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>');
-  if (w.step === 4) body = field('Esboço','w_esboco','<select id="w_esboco"><option value="">Definir depois</option>' + st.esbocos.map(e => '<option value="' + e.n + '" ' + (Number(f.esboco) === e.n ? 'selected' : '') + '>Nº ' + e.n + ' · ' + esc(e.tema) + '</option>').join('') + '</select>') + field('Cântico (opcional)','w_cantico','<input id="w_cantico" value="' + esc(f.cantico) + '" inputmode="numeric">') + field('Imagens','w_imagens','<select id="w_imagens"><option value="">Definir depois</option><option ' + (f.imagens === 'SIM' ? 'selected' : '') + '>SIM</option><option ' + (f.imagens === 'NÃO' ? 'selected' : '') + '>NÃO</option></select>') + field('Horário (opcional)','w_hora','<input id="w_hora" value="' + esc(f.hora) + '" placeholder="Usar horário da congregação">');
+  if (w.step === 3) body = f.tipo === 'local' ? '<div class="card"><h3>Congregação de destino</h3><p>' + esc(st.config.local) + '</p></div>' :
+    wizardPicker('w_destino', 'Congregação de destino', 'Escolha a congregação', f.destino,
+      C.allCongs(st).filter(c => key(c) !== key(st.config.local)).map(c => ({ value: c, label: c })), 'Buscar congregação');
+  if (w.step === 4) body = wizardPicker('w_esboco', 'Esboço', 'Definir depois', f.esboco,
+    st.esbocos.map(e => ({ value: e.n, label: 'Nº ' + e.n + ' · ' + e.tema })), 'Buscar esboço por número ou tema') +
+    field('Cântico (opcional)','w_cantico','<input id="w_cantico" value="' + esc(f.cantico) + '" inputmode="numeric">') + field('Imagens','w_imagens','<select id="w_imagens"><option value="">Definir depois</option><option ' + (f.imagens === 'SIM' ? 'selected' : '') + '>SIM</option><option ' + (f.imagens === 'NÃO' ? 'selected' : '') + '>NÃO</option></select>') + field('Horário (opcional)','w_hora','<input id="w_hora" value="' + esc(f.hora) + '" placeholder="Usar horário da congregação">');
   if (w.step === 5) {
     const alert = C.alerta(st,f);
     body = '<div class="card"><h3>Revise o agendamento</h3><p>' + (f.tipo === 'envio' ? 'Envio' : 'Discurso local') + ' · ' + D.brFull(D.parse(f.data)) + '</p><p><b>' + esc(f.orador || 'Orador a definir') + '</b></p><p>Destino: ' + esc(f.destino) + '</p><p>' + (f.esboco ? 'Nº ' + f.esboco + ' · ' + esc(C.temaDe(st,f.esboco)) : 'Esboço a definir') + '</p><p>Horário: ' + esc(f.hora || C.horaDe(st,f)) + '</p></div>' + (alert.any ? '<div class="alertbox">Atenção: repetição local de orador ou esboço no intervalo configurado. Revise antes de salvar.</div>' : '') + '<p class="sub">' + (f.tipo === 'envio' ? 'Ao salvar, será preparado um informe para o orador.' : 'Após salvar, acompanhe a confirmação em Pendências.') + '</p>';
@@ -418,6 +454,29 @@ function openMsg(id) {
   const envio = p.tipo === 'envio';
   C.registrarInforme(st,p,text,'Preparado'); save();
   sheet('<h2>' + (envio ? 'Informe da programação' : 'Solicitar confirmação') + '</h2><div class="sub" style="margin:0 0 8px">' + esc(p.orador) + ' · ' + D.brFull(D.parse(p.data)) + '</div>' + (p.esboco ? '' : '<div class="alertbox">O esboço ainda não foi definido: a mensagem sairá com “(tema a definir)”.</div>') + (!envio && p.pedido ? '<div class="alertbox okb">Pedido anterior enviado em ' + D.brFull(D.parse(p.pedido)) + '.</div>' : '') + '<div class="field"><label>WhatsApp do orador</label><input id="m_fone" inputmode="tel" placeholder="(98) 99999-0000" value="' + esc(o ? o.fone || '' : '') + '"><div class="sub">Sem telefone, o WhatsApp abre para você escolher o contato.</div></div><div class="field"><label>Mensagem (pode editar antes de enviar)</label><textarea id="m_txt" style="font-family:inherit;font-size:14px;min-height:280px">' + esc(text) + '</textarea></div><button class="btn primary block" data-act="sendMsg">Enviar pelo WhatsApp</button><div class="row"><button class="btn" data-act="copyMsg">Copiar</button>' + (envio || norm(p.confirmado).toUpperCase() === 'SIM' ? '' : '<button class="btn" data-act="confMsg">Já confirmou</button>') + '</div><button class="btn block" data-act="closeSheet" style="margin-top:8px">Cancelar</button>');
+}
+function abrirConfirmacaoGrupo(p) {
+  const text = C.mensagemConfirmada(st, p);
+  if (!text) return;
+  sheet('<h2>Confirmação para o grupo</h2><p class="sub">Revise a mensagem e escolha o grupo da congregação no WhatsApp.</p>' +
+    '<div class="field"><label>Mensagem</label><textarea id="groupConfirmationText" rows="9">' + esc(text) + '</textarea></div>' +
+    '<button class="btn primary block" data-act="enviarConfirmacaoGrupo">Abrir no WhatsApp</button>' +
+    '<div class="row"><button class="btn" data-act="copiarConfirmacaoGrupo">Copiar mensagem</button>' +
+    '<button class="btn" data-act="editarConfirmacaoGrupo" data-id="' + esc(p.id) + '">Editar dados do discurso</button></div>' +
+    '<button class="btn block" data-act="closeSheet" style="margin-top:8px">Fechar</button>');
+}
+function confirmarDiscurso(id) {
+  const index = st.prog.findIndex(p => p.id === id), atual = st.prog[index];
+  if (!atual || atual.tipo === 'envio') return;
+  const confirmado = { ...atual, confirmado: 'SIM' };
+  if (!C.mensagemConfirmada(st, confirmado)) return toast('Defina a data e o orador para confirmar.');
+  const prog = st.prog.slice();
+  prog[index] = confirmado;
+  const atualizado = { ...st, prog };
+  if (!save(atualizado)) return;
+  st = atualizado;
+  render();
+  abrirConfirmacaoGrupo(confirmado);
 }
 function msgPrepare() {
   const p = st.prog.find(x => x.id === ui.form.id), o = st.oradores.find(x => key(x.nome) === key(p.orador)), fone = norm($('#m_fone').value);
@@ -479,7 +538,7 @@ function openProg(init, id) {
   if (!f.destino) f.destino = C.destinoDe(st, f);
   f.confirmacaoPara ??= chaveConfirmacao(f);
   const arrangementFields = '<div class="field"><label>Modalidade</label><select id="f_tipo" data-chg="formTipo">' + opt('local', f.tipo || 'local', 'Na congregação local') + opt('envio', f.tipo, 'Envio para outra congregação') + '</select></div><div class="field"><label>Congregação onde será o discurso</label><select id="f_dest" data-chg="formChg">' + congOptions(f.destino) + '</select><div class="sub">Para envios, escolha a congregação que receberá o orador local.</div></div>';
-  sheet('<h2>' + (id ? 'Editar discurso' : 'Novo discurso') + '</h2>' + arrangementFields + '<div id="alertbox"></div><div class="field"><label>Data</label><input type="date" id="f_data" value="' + esc(f.data) + '" data-inp="formChg"></div><div class="field"><label>Orador</label><select id="f_orad" data-chg="formChg">' + ops + '</select><div class="sub" id="f_cong"></div></div><div class="field"><label>Nº do esboço</label><input type="number" inputmode="numeric" id="f_esb" value="' + esc(f.esboco) + '" data-inp="formChg"><div class="sub" id="f_tema"></div></div><div class="row"><div class="field"><label>Cântico</label><input type="text" inputmode="numeric" id="f_cant" value="' + esc(f.cantico) + '"></div><div class="field"><label>Imagens</label><select id="f_img">' + opt('', f.imagens, '—') + opt('SIM', f.imagens, 'SIM') + opt('NÃO', f.imagens, 'NÃO') + '</select></div><div class="field" id="confirmationField"><label>Confirmado</label><select id="f_conf" data-chg="formConfirmacao">' + opt('', f.confirmado, '—') + opt('SIM', f.confirmado, 'SIM') + opt('NÃO', f.confirmado, 'NÃO') + substituir + '</select></div></div><div class="field"><label>Horário (opcional)</label><input id="f_hora" value="' + esc(f.hora || '') + '" placeholder="padrão da congregação"></div><div class="row" style="margin:0 0 8px">' + (f.orador ? '<button class="btn sm" data-act="hist" data-t="o" data-v="' + esc(f.orador) + '">Histórico do orador</button>' : '') + (f.esboco !== '' && f.esboco != null ? '<button class="btn sm" data-act="hist" data-t="e" data-v="' + f.esboco + '">Histórico do esboço</button>' : '') + '</div><button class="btn primary block" id="saveDiscourse" data-act="saveProg">Salvar</button><button class="btn block" id="saveMessage" data-act="saveMsg">Salvar e pedir confirmação</button>' + (id ? '<button class="btn danger block" data-act="delProg">Excluir discurso</button>' : '') + '<button class="btn block" data-act="closeSheet">Cancelar</button>');
+  sheet('<h2>' + (id ? 'Editar discurso' : 'Novo discurso') + '</h2>' + arrangementFields + '<div id="alertbox"></div><div class="field"><label>Data</label><input type="date" id="f_data" value="' + esc(f.data) + '" data-inp="formChg"></div><div class="field"><label>Orador</label><select id="f_orad" data-chg="formChg">' + ops + '</select><div class="sub" id="f_cong"></div></div><div class="field"><label>Nº do esboço</label><input type="number" inputmode="numeric" id="f_esb" value="' + esc(f.esboco) + '" data-inp="formChg"><div class="sub" id="f_tema"></div></div><div class="row"><div class="field"><label>Cântico</label><input type="text" inputmode="numeric" id="f_cant" value="' + esc(f.cantico) + '"></div><div class="field"><label>Imagens</label><select id="f_img">' + opt('', f.imagens, '—') + opt('SIM', f.imagens, 'SIM') + opt('NÃO', f.imagens, 'NÃO') + '</select></div><div class="field" id="confirmationField"><label>Confirmado</label><select id="f_conf" data-chg="formConfirmacao">' + opt('', f.confirmado, '—') + opt('SIM', f.confirmado, 'SIM') + opt('NÃO', f.confirmado, 'NÃO') + substituir + '</select></div></div><div class="field"><label>Horário (opcional)</label><input id="f_hora" value="' + esc(f.hora || '') + '" placeholder="padrão da congregação"></div><div class="row" style="margin:0 0 8px">' + (f.orador ? '<button class="btn sm" data-act="hist" data-t="o" data-v="' + esc(f.orador) + '">Histórico do orador</button>' : '') + (f.esboco !== '' && f.esboco != null ? '<button class="btn sm" data-act="hist" data-t="e" data-v="' + f.esboco + '">Histórico do esboço</button>' : '') + '</div><button class="btn primary block" id="saveDiscourse" data-act="saveProg">Salvar</button><button class="btn block" id="saveMessage" data-act="saveMsg">Salvar e pedir confirmação</button><button class="btn block" id="saveGroupConfirmation" data-act="saveGroupConfirmation">Salvar e preparar mensagem para o grupo</button>' + (id ? '<button class="btn danger block" data-act="delProg">Excluir discurso</button>' : '') + '<button class="btn block" data-act="closeSheet">Cancelar</button>');
   $('#f_dest').disabled = f.tipo !== 'envio';
   formChg();
 }
@@ -488,17 +547,27 @@ function readForm() {
 }
 function alterarConfirmacao(el) {
   const f = readForm();
-  if (el.value !== 'substituir') { f.confirmado = el.value; f.confirmacaoPara = chaveConfirmacao(f); return; }
+  if (el.value !== 'substituir') {
+    f.confirmado = el.value;
+    f.confirmacaoPara = chaveConfirmacao(f);
+    atualizarAcoesConfirmacao(f);
+    return;
+  }
   el.value = f.confirmado || '';
   const rascunho = { ...f, cantico: $('#f_cant').value, imagens: $('#f_img').value, hora: $('#f_hora').value };
   abrirSubstituicao(f.id, () => { openProg(rascunho, f.id); $('#f_conf').focus(); });
+}
+function atualizarAcoesConfirmacao(f) {
+  const confirmado = f.tipo !== 'envio' && key(f.confirmado) === 'sim';
+  $('#saveMessage').style.display = f.tipo === 'envio' || confirmado ? 'none' : '';
+  $('#saveGroupConfirmation').style.display = confirmado ? '' : 'none';
 }
 function formChg() {
   if (!$('#f_data')) return; const f = readForm(), box = $('#alertbox');
   if (f.confirmacaoPara !== chaveConfirmacao(f)) { f.confirmado = ''; $('#f_conf').value = ''; }
   $('#confirmationField').style.display = f.tipo === 'envio' ? 'none' : '';
   $('#saveMessage').textContent = f.tipo === 'envio' ? 'Salvar e gerar informe' : 'Salvar e pedir confirmação';
-  $('#saveMessage').style.display = f.tipo === 'envio' ? 'none' : '';
+  atualizarAcoesConfirmacao(f);
   $('#saveDiscourse').textContent = f.tipo === 'envio' ? 'Salvar e gerar informe' : 'Salvar';
   const atual = C.congDe(st, f.orador);
   $('#f_cong').textContent = f.orador ? 'Origem do discurso: ' + (f.origem || '—') + (atual && key(atual) !== key(f.origem) ? ' · Congregação atual: ' + atual : '') : '';
@@ -512,7 +581,7 @@ function formChg() {
   if (al.esboco) m.push('Esboço repetido: usado em ' + D.brFull(D.parse(al.esboco.data)) + ' por ' + (al.esboco.orador || 'orador a definir') + ' (menos de ' + N + ' dias).');
   box.className = m.length ? 'alertbox' : ''; box.innerHTML = m.map(x => '⚠ ' + esc(x)).join('<br>');
 }
-function saveProg(thenMsg) {
+function saveProg(thenMsg, avisarGrupo = false) {
   const f = readForm(); if (!Number.isFinite(D.parse(f.data))) return toast('Escolha uma data válida.');
   if (f.esboco !== '' && (!Number.isInteger(f.esboco) || f.esboco <= 0)) return toast('Informe um número de esboço inteiro e positivo.');
   if (!norm(st.config.local)) return toast('Defina a congregação local em Configurações.');
@@ -524,9 +593,17 @@ function saveProg(thenMsg) {
   const entry = { tipo: f.tipo, origem: f.id ? (f.origem || C.congDe(st, f.orador)) : C.congDe(st, f.orador), destino: f.destino, id: f.id || C.newId(), data: f.data, orador: norm(f.orador), esboco: f.esboco === '' ? null : f.esboco, cantico: cv === '' ? '' : (C.num(cv) != null ? C.num(cv) : cv), imagens: $('#f_img').value, confirmado: $('#f_conf').value, hora: norm($('#f_hora').value), pedido: old && key(old.orador) === key(f.orador) && old.data === f.data && key(C.destinoDe(st, old)) === key(f.destino) ? (old.pedido || '') : '' };
   if (entry.tipo === 'envio') { entry.confirmado = ''; entry.pedido = ''; }
   if (old && f.confirmacaoPara !== chaveConfirmacao(entry)) entry.confirmado = '';
-  const i = st.prog.findIndex(x => x.id === entry.id); if (i >= 0) st.prog[i] = entry; else st.prog.push(entry);
-  ui.esc.draft = {}; save(); acompanharEdicaoProgramacao(old, entry);
-  if (thenMsg === true || entry.tipo === 'envio') { render(); openMsg(entry.id); } else { closeSheet(); render(); toast('Discurso salvo.'); }
+  const confirmado = key(entry.confirmado) === 'sim';
+  if (confirmado && !norm(entry.orador)) return toast('Escolha um orador antes de confirmar.');
+  const prog = st.prog.slice(), i = prog.findIndex(x => x.id === entry.id);
+  if (i >= 0) prog[i] = entry; else prog.push(entry);
+  const atualizado = { ...st, prog };
+  if (!save(atualizado)) return;
+  st = atualizado;
+  ui.esc.draft = {}; acompanharEdicaoProgramacao(old, entry);
+  if (confirmado && (key(old?.confirmado) !== 'sim' || avisarGrupo || f.avisarGrupo)) { render(); abrirConfirmacaoGrupo(entry); }
+  else if (thenMsg === true || entry.tipo === 'envio') { render(); openMsg(entry.id); }
+  else { closeSheet(); render(); toast('Discurso salvo.'); }
 }
 /* ---------- cadastros ---------- */
 function congOptions(cur) { return '<option value="">— sem congregação —</option>' + C.allCongs(st).map(c => '<option value="' + esc(c) + '" ' + (key(c) === key(cur) ? 'selected' : '') + '>' + esc(c) + '</option>').join(''); }
@@ -608,11 +685,24 @@ const A = {
     recordMessageAction(m,'Aberto no WhatsApp'); closeSheet(); render(); toast('Mensagem aberta no WhatsApp. Confira e envie no aplicativo.');
   },
   copyMsg: async () => { const m = msgPrepare(); if (await copyText(m.text)) { recordMessageAction(m,'Copiado'); toast('Mensagem copiada.'); } },
-  confMsg: () => { const p = st.prog.find(x => x.id === ui.form.id); if (p && p.tipo !== 'envio') { p.confirmado = 'SIM'; save(); closeSheet(); render(); toast('Confirmado.'); } },
+  confMsg: () => confirmarDiscurso(ui.form.id),
+  saveGroupConfirmation: () => saveProg(false, true),
+  editarConfirmacaoGrupo: el => openProg({ avisarGrupo: true }, el.dataset.id),
+  enviarConfirmacaoGrupo: () => {
+    const text = $('#groupConfirmationText').value;
+    if (!norm(text)) return toast('Escreva a mensagem antes de compartilhar.');
+    if (!window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank')) return toast('O navegador bloqueou a abertura. Você pode copiar a mensagem.');
+  },
+  copiarConfirmacaoGrupo: async () => {
+    const text = $('#groupConfirmationText').value;
+    if (!norm(text)) return toast('Escreva a mensagem antes de copiar.');
+    if (await copyText(text)) toast('Mensagem copiada. Cole no grupo da congregação.');
+  },
   modeloPadrao: () => { st.config.modelo = ''; save(); render(); toast('Modelo restaurado.'); },
   delProg: () => { if (confirm('Excluir este discurso?')) { C.excluirRecente(st,'prog',st.prog.findIndex(p => p.id === ui.form.id)); save(); closeSheet(); render(); toast('Discurso excluído.',st.lixeira.at(-1)?.id); } },
   pf: el => { ui.prog.filtro = el.dataset.v; render(true); },
-  confirmar: el => { const p = st.prog.find(x => x.id === el.dataset.id); if (p && p.tipo !== 'envio') { p.confirmado = 'SIM'; save(); render(); toast('Confirmado.'); } },
+  confirmar: el => confirmarDiscurso(el.dataset.id),
+  wizardChoice,
   pickO: el => { const d = ui.esc.draft; d.orador = key(d.orador) === key(el.dataset.v) ? '' : el.dataset.v; render(); },
   pickE: el => { const d = ui.esc.draft, n = Number(el.dataset.v); d.esboco = d.esboco === n ? null : n; render(); },
   pickC: el => { ui.esc.cong = el.dataset.v; render(true); },
@@ -737,13 +827,20 @@ const CH = {
   impFile: async el => { const f = el.files[0]; if (!f) return; try { await ensureXLSX(); const res = C.importWorkbook(XLSX, await f.arrayBuffer()); ui.imp = res; const nada = !res.prog.length && !res.oradores.length && !res.esbocos.length; sheet('<h2>Importar planilha</h2><div class="card"><div class="sub">Encontrei:</div><b>' + res.prog.length + '</b> discursos · <b>' + res.oradores.length + '</b> oradores · <b>' + res.esbocos.length + '</b> esboços<br><span class="sub">' + res.abas.map(esc).join('<br>') + '</span>' + (res.avisos.length ? '<div class="alertbox" style="margin-top:8px">' + res.avisos.map(esc).join('<br>') + '</div>' : '') + '</div>' + (nada ? '' : '<button class="btn primary block" data-act="mesclar">Mesclar com meus dados</button><button class="btn block" data-act="substituir">Substituir meus dados</button>') + '<button class="btn block" data-act="closeSheet">Cancelar</button>'); } catch (e) { toast('Não consegui ler o arquivo: ' + e.message); } el.value = ''; },
   impJson: async el => { const f = el.files[0]; if (!f) return; try { const restored = C.restoreState(JSON.parse(await f.text())); if (confirm('Restaurar o backup e substituir os dados atuais?')) { st = restored; save(); go('inicio'); toast('Backup restaurado.'); } } catch (e) { toast('Backup inválido: ' + e.message); } el.value = ''; }
 };
-const INP = { globalSearch: el => searchInput(el,ui.busca,'q'), progSearch: el => searchInput(el,ui.prog,'q'), rodSearch: el => searchInput(el,ui.rod,'q'), logSearch: el => searchInput(el,ui.logs,'q'), formChg, rodQ: el => { ui.rod.q = el.value; ui.rod.n = 30; render(); const i = $('input[data-inp="rodQ"]'); if (i) { i.focus(); i.setSelectionRange(99, 99); } }, cadQ: el => { ui.cad.q = el.value; render(); const i = $('input[data-inp="cadQ"]'); if (i) { i.focus(); i.setSelectionRange(99, 99); } } };
+const INP = { wizardSearch, globalSearch: el => searchInput(el,ui.busca,'q'), progSearch: el => searchInput(el,ui.prog,'q'), rodSearch: el => searchInput(el,ui.rod,'q'), logSearch: el => searchInput(el,ui.logs,'q'), formChg, rodQ: el => { ui.rod.q = el.value; ui.rod.n = 30; render(); const i = $('input[data-inp="rodQ"]'); if (i) { i.focus(); i.setSelectionRange(99, 99); } }, cadQ: el => { ui.cad.q = el.value; render(); const i = $('input[data-inp="cadQ"]'); if (i) { i.focus(); i.setSelectionRange(99, 99); } } };
 window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change',applyAppearance);
 document.addEventListener('keydown', e => {
   const modal = document.querySelector('.sheet');
-  if (e.key === 'Escape' && modal) { e.preventDefault(); cancelSheet(); return; }
+  if (e.key === 'Escape' && modal) {
+    e.preventDefault();
+    const picker = e.target.closest('.wizard-picker details[open]');
+    if (picker) { picker.open = false; picker.querySelector('summary').focus(); }
+    else cancelSheet();
+    return;
+  }
   if (e.key === 'Tab' && modal) {
-    const focusable = [...modal.querySelectorAll('button,input,select,textarea,a[href],[tabindex="0"]')].filter(el => !el.disabled && el.getClientRects().length);
+    const focusable = [...modal.querySelectorAll('button,input,select,textarea,a[href],summary,[tabindex="0"]')]
+      .filter(el => !el.disabled && el.getClientRects().length && (el.matches('summary') || !el.closest('details:not([open])')));
     if (!focusable.length) { e.preventDefault(); modal.focus(); return; }
     const first = focusable[0], last = focusable[focusable.length-1];
     if (e.shiftKey && (document.activeElement === first || document.activeElement === modal)) { e.preventDefault(); last.focus(); }
@@ -751,6 +848,9 @@ document.addEventListener('keydown', e => {
   }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('div[data-act],div[data-go]')) { e.preventDefault(); e.target.click(); }
 });
+document.addEventListener('toggle', e => {
+  if (e.target.open && e.target.matches('.wizard-picker details')) e.target.querySelector('input[type="search"]').focus();
+}, true);
 document.addEventListener('click', e => {
   if (e.target.id === 'overlay') { cancelSheet(); return; }
   const el = e.target.closest('[data-act],[data-go]'); if (!el) return;

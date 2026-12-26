@@ -287,6 +287,20 @@
     const map = { nome: norm(p.orador), tema: (p.esboco ? temaDe(st, p.esboco) : '') || '(tema a definir)', congregacao: destinoDe(st, p) || '(congregação local a definir)', data: D.brFull(D.parse(p.data)), hora };
     return t.replace(/\{(\w+)\}/g, (m, k) => k in map ? map[k] : m);
   }
+  function mensagemConfirmada(st, p) {
+    if (!p || p.tipo === 'envio' || key(p.confirmado) !== 'sim' || !norm(p.orador) || !Number.isFinite(D.parse(p.data))) return null;
+    const hora = horaDe(st, p), imagens = searchKey(p.imagens);
+    const midias = { sim: 'Sim', nao: 'Não' };
+    return [
+      '*Discurso confirmado*', '',
+      'Data: ' + D.brFull(D.parse(p.data)) + (hora ? ' às ' + hora : ''),
+      'Orador: ' + norm(p.orador),
+      'Congregação do orador: ' + (origemDe(st, p) || 'A definir'),
+      'Tema: ' + (p.esboco ? 'Nº ' + p.esboco + ' · ' : '') + (temaDe(st, p.esboco) || 'A definir'),
+      'Cântico: ' + (norm(p.cantico) || 'A definir'),
+      'Mídias: ' + (Object.hasOwn(midias, imagens) ? midias[imagens] : 'A definir')
+    ].join('\n');
+  }
   function informeEnvio(st, p) {
     if (!norm(p.orador) || !Number.isFinite(D.parse(p.data))) return null;
     return 'Olá, ' + norm(p.orador) + '!\n\nSegue sua programação de discurso:\nCongregação: ' + (destinoDe(st, p) || '(a definir)') + '\nData: ' + D.brFull(D.parse(p.data)) + '\nHorário: ' + (horaDe(st, p) || '(a definir)') + '\nEsboço: ' + (p.esboco ? 'Nº ' + p.esboco : '(a definir)') + '\nTema: ' + (temaDe(st, p.esboco) || '(a definir)') + '\n\nObrigado pela sua disposição!';
@@ -440,5 +454,5 @@
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['CONGREGAÇÃO LOCAL', st.config.local || '']]), 'CONFIGURAÇÕES');
     return XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellDates: true });
   }
-  root.Core = { searchKey, ordenar, buscar, snapshotInforme, registrarInforme, informeAlterado, excluirRecente, restaurarExclusao, calendario, informeEnvio, vcardPhones, atualizarOrigensLocais, origemDe, destinoDe, localRows, participa, arranjos, restoreState, MODELO_PADRAO, historico, horaDe, mensagemConfirmacao, foneWa, confirmacoes, D, norm, key, num, newId, emptyState, congDe, temaDe, allCongs, rows, alerta, escalar, rodizio, faltas, pendencias, podeSubstituir, candidatosSubstituicao, substituirOrador, datasLivres, compartilhar, relatorios, indicadores, importWorkbook, exportWorkbook };
+  root.Core = { searchKey, ordenar, buscar, snapshotInforme, registrarInforme, informeAlterado, excluirRecente, restaurarExclusao, calendario, informeEnvio, vcardPhones, atualizarOrigensLocais, origemDe, destinoDe, localRows, participa, arranjos, restoreState, MODELO_PADRAO, historico, horaDe, mensagemConfirmacao, mensagemConfirmada, foneWa, confirmacoes, D, norm, key, num, newId, emptyState, congDe, temaDe, allCongs, rows, alerta, escalar, rodizio, faltas, pendencias, podeSubstituir, candidatosSubstituicao, substituirOrador, datasLivres, compartilhar, relatorios, indicadores, importWorkbook, exportWorkbook };
 })(typeof window !== 'undefined' ? window : globalThis);
