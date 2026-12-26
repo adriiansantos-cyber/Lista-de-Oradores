@@ -292,13 +292,13 @@
     const hora = horaDe(st, p), imagens = searchKey(p.imagens);
     const midias = { sim: 'Sim', nao: 'Não' };
     return [
-      '*Discurso confirmado*', '',
-      'Data: ' + D.brFull(D.parse(p.data)) + (hora ? ' às ' + hora : ''),
-      'Orador: ' + norm(p.orador),
-      'Congregação do orador: ' + (origemDe(st, p) || 'A definir'),
-      'Tema: ' + (p.esboco ? 'Nº ' + p.esboco + ' · ' : '') + (temaDe(st, p.esboco) || 'A definir'),
-      'Cântico: ' + (norm(p.cantico) || 'A definir'),
-      'Mídias: ' + (Object.hasOwn(midias, imagens) ? midias[imagens] : 'A definir')
+      '*PROGRAMAÇÃO DE DISCURSO CONFIRMADA*', '',
+      '*Data:* ' + D.brFull(D.parse(p.data)) + (hora ? ' às ' + hora : ''),
+      '*Orador:* ' + norm(p.orador),
+      '*Congregação do orador:* ' + (origemDe(st, p) || 'A definir'),
+      '*Tema:* ' + (p.esboco ? 'Nº ' + p.esboco + ' · ' : '') + (temaDe(st, p.esboco) || 'A definir'),
+      '*Cântico:* ' + (norm(p.cantico) || 'A definir'),
+      '*Mídias:* ' + (Object.hasOwn(midias, imagens) ? midias[imagens] : 'A definir')
     ].join('\n');
   }
   function informeEnvio(st, p) {

@@ -378,7 +378,7 @@ function beginProg(init = {}) {
 function wizardPicker(id, label, placeholder, selection, options, searchLabel) {
   const selected = options.find(o => key(o.value) === key(selection));
   const choices = [{ value: '', label: placeholder }, ...options];
-  const buttons = choices.map(o => '<button type="button" class="wizard-choice" data-act="wizardChoice" data-value="' + esc(o.value) + '" aria-pressed="' + (key(o.value) === key(selected?.value)) + '"><span>' + esc(o.label) + '</span></button>').join('');
+  const buttons = choices.map(o => '<button type="button" class="wizard-choice" data-act="wizardChoice" data-value="' + esc(o.value) + '" data-search="' + esc(o.search ?? o.value) + '" aria-pressed="' + (key(o.value) === key(selected?.value)) + '"><span>' + esc(o.label) + '</span></button>').join('');
   return '<div class="wizard-picker"><span class="wizard-picker-label" id="' + id + '_label">' + label + '</span>' +
     '<input type="hidden" id="' + id + '" value="' + esc(selected?.value || '') + '">' +
     '<details><summary aria-labelledby="' + id + '_label ' + id + '_selected"><span id="' + id + '_selected">' + esc(selected?.label || placeholder) + '</span></summary>' +
@@ -387,9 +387,12 @@ function wizardPicker(id, label, placeholder, selection, options, searchLabel) {
 }
 function wizardSearch(input) {
   const picker = input.closest('.wizard-picker');
+  const palavras = text => C.searchKey(text).match(/[\p{L}\p{N}]+/gu) || [];
+  const termos = palavras(input.value);
   let encontrados = 0;
   for (const option of picker.querySelectorAll('.wizard-choice')) {
-    option.hidden = norm(input.value) !== '' && (!option.dataset.value || !matchesSearch(option.textContent, input.value));
+    const partes = palavras(option.dataset.search);
+    option.hidden = !termos.every(termo => partes.some(parte => parte.startsWith(termo)));
     if (!option.hidden) encontrados++;
   }
   picker.querySelector('[role="status"]').hidden = encontrados !== 0;
@@ -419,7 +422,7 @@ function wizardRender() {
     wizardPicker('w_destino', 'Congregação de destino', 'Escolha a congregação', f.destino,
       C.allCongs(st).filter(c => key(c) !== key(st.config.local)).map(c => ({ value: c, label: c })), 'Buscar congregação');
   if (w.step === 4) body = wizardPicker('w_esboco', 'Esboço', 'Definir depois', f.esboco,
-    st.esbocos.map(e => ({ value: e.n, label: 'Nº ' + e.n + ' · ' + e.tema })), 'Buscar esboço por número ou tema') +
+    st.esbocos.map(e => ({ value: e.n, label: 'Nº ' + e.n + ' · ' + e.tema, search: e.n + ' ' + e.tema })), 'Buscar esboço por número ou tema') +
     field('Cântico (opcional)','w_cantico','<input id="w_cantico" value="' + esc(f.cantico) + '" inputmode="numeric">') + field('Imagens','w_imagens','<select id="w_imagens"><option value="">Definir depois</option><option ' + (f.imagens === 'SIM' ? 'selected' : '') + '>SIM</option><option ' + (f.imagens === 'NÃO' ? 'selected' : '') + '>NÃO</option></select>') + field('Horário (opcional)','w_hora','<input id="w_hora" value="' + esc(f.hora) + '" placeholder="Usar horário da congregação">');
   if (w.step === 5) {
     const alert = C.alerta(st,f);
@@ -458,7 +461,7 @@ function openMsg(id) {
 function abrirConfirmacaoGrupo(p) {
   const text = C.mensagemConfirmada(st, p);
   if (!text) return;
-  sheet('<h2>Confirmação para o grupo</h2><p class="sub">Revise a mensagem e escolha o grupo da congregação no WhatsApp.</p>' +
+  sheet('<h2>PROGRAMAÇÃO DE DISCURSO CONFIRMADA</h2><p class="sub">Revise a mensagem e escolha o grupo da congregação no WhatsApp.</p>' +
     '<div class="field"><label>Mensagem</label><textarea id="groupConfirmationText" rows="9">' + esc(text) + '</textarea></div>' +
     '<button class="btn primary block" data-act="enviarConfirmacaoGrupo">Abrir no WhatsApp</button>' +
     '<div class="row"><button class="btn" data-act="copiarConfirmacaoGrupo">Copiar mensagem</button>' +
